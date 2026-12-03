@@ -269,10 +269,13 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
 | | `pd_joint_pos` | `pd_ee_delta_pos` |
 |---|---|---|
 | official demos | E1: 0 at every eval (grasps, doesn't place) | E2: 0 until 20k; **4% at 25k** (2% at end), 2% at 30k |
-| ours | diag (N=50 s4): 0 (doesn't grasp); 9160478 (100k): 0 | E3: running |
+| ours | diag (N=50 s4): 0 (doesn't grasp); 9160478 (100k): 0 | E3: 0, 0, **2% at 10k and 15k**, then 0 at 20k–30k |
   E2 = ManiSkill's own StackCube rgb setting: the pipeline can produce stacking policies, but 50 demos × 30k
   iterations is barely past the start of learning; ee-delta learned placing before joint control did.
-* Outputs in `data/a5/` (not in git): E1 and diag tars with checkpoints, fixed-run tar.
+  Verdict: only `pd_ee_delta_pos` ever stacks (both demo sources); joint control never does. Every rate is at the
+  noise floor (2% = 1 of 50 episodes), so all four cells are under-trained: E2 vs E3 does not yet separate
+  official from ours. Next: ee-delta, more demos/iterations, and a canonical-knob demo set to test diversity.
+* Outputs in `data/a5/` (not in git): E1, E2, E3 and diag tars with checkpoints, fixed-run tar.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
