@@ -6,7 +6,7 @@
 set -euo pipefail
 n=$1 seed=$2 iters=$3
 shift 3
-export HOME=$PWD MS_SKIP_ASSET_DOWNLOAD_PROMPT=1  # ManiSkill writes caches under ~
+export HOME=$PWD MS_SKIP_ASSET_DOWNLOAD_PROMPT=1 PYTHONUNBUFFERED=1  # caches go under ~; unbuffered: condor_tail shows evals live
 exp=dp_R${n}_s${seed}
 cpus=${OMP_NUM_THREADS:-$(nproc)}  # HTCondor sets OMP_NUM_THREADS = request_cpus
 mkdir -p demos out
@@ -32,13 +32,20 @@ for old, new in [
     ('raise NotImplementedError(f"Control Mode {args.control_mode} not supported")', 'self.pad_action_arm = None'),
     ("pad_action = torch.cat((self.pad_action_arm, gripper_action[None]), dim=0)",
      "pad_action = act_seq[-1] if self.pad_action_arm is None else torch.cat((self.pad_action_arm, gripper_action[None]), dim=0)"),
-    # c. pd_joint_pos arm actions are radians (action space = joint limits), but DDPM clips samples to [-1, 1]:
-    #    the agent maps actions to [-1, 1] by the action-space bounds for the loss and back in get_action.
+    # c. pd_joint_pos arm actions are radians, but DDPM clips samples to [-1, 1]: the agent maps actions to [-1, 1]
+    #    by the per-dimension min/max of the training actions (+5% margin) for the loss and back in get_action, as
+    #    the original Diffusion Policy normalizes. Not the action-space (joint-limit) bounds: demos use a narrow slice
+    #    of them (joint 1: -0.26..0.05 of ±2.9 rad), so sampling error became degrees (0% success at 20k, 2026-12-03).
+    #    `dataset` is the module-level training set, built before the Agent.
     ("""        assert (env.single_action_space.high == 1).all() and (
             env.single_action_space.low == -1
         ).all()
-""", """        self.register_buffer("act_lo", torch.as_tensor(env.single_action_space.low, dtype=torch.float32))
-        self.register_buffer("act_hi", torch.as_tensor(env.single_action_space.high, dtype=torch.float32))
+""", """        acts = torch.cat(dataset.trajectories["actions"]).float().cpu()
+        lo, hi = acts.min(0).values, acts.max(0).values
+        pad = 0.05 * (hi - lo) + 1e-3
+        self.register_buffer("act_lo", lo - pad)
+        self.register_buffer("act_hi", hi + pad)
+        print("action bounds", self.act_lo.tolist(), self.act_hi.tolist())
 """),
     ("    def compute_loss(self, obs_seq, action_seq):\n",
      "    def compute_loss(self, obs_seq, action_seq):\n"

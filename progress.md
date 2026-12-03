@@ -239,7 +239,15 @@ a copy of `train_rgbd.py` (each replacement asserted to match exactly once):
   image **`0.3`** pins `gymnasium==0.29.1` (ManiSkill 3.0.1's minimum; no pip conflicts).
 
 **Local smoke** (image 0.2 + gymnasium 0.29.1, M3 Mac, x86 emulation, CPU): 2 demos replayed 2/2, 20 iterations,
-3 evaluations of 2 episodes, output tar written. Not yet run on CHTC.
+3 evaluations of 2 episodes, output tar written.
+
+**CHTC smoke** (job 9159641, image 0.3, `chtc/dp_smoke.txt`: N = 10, 2k iterations; gpu4006 L40S, no NVIDIA Vulkan
+→ lavapipe): replay 10/10 in ≈ 2 min; training ≈ 21 it/s (loss 0.038 at 2k); one 100-episode evaluation (400 steps,
+10 envs on 12 CPUs) = **11.5 min**, success 0 at iteration 0 as expected; GPU memory 5.9 GB, host memory 13 GB
+(request lowered to 24 GB). No final evaluation at 2k because DP only evaluates when `total_iters % eval_freq == 0`.
+Estimate per full run: 100k iterations ≈ 80 min + 11 evaluations ≈ 2.1 h ≈ 3.5–4 h (< 12 h limit).
+
+**Full runs:** cluster 9160017 (9 jobs, submitted 2026-12-03 10:40 CST). Results: pending.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
