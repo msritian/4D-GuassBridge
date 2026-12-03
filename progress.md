@@ -265,8 +265,13 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
   vs −1.15…−0.30 rad; our demos are also slower (median 172 vs ~100 steps) with random heights/via points/speeds.
   So each grasp mode has ~12 demos: the policy averages between modes near the cube.
 * Diag eval videos (`data/a5/diag/…/videos/`, 10 per eval): the arm goes to the cubes and hovers over them.
-* Still running: E2 official × `pd_ee_delta_pos` (ManiSkill's own StackCube rgb setting), E3 ours ×
-  `pd_ee_delta_pos` (cluster 9161786.1–2, `chtc/dp_check.sub`, 30k iterations, 50-episode evals every 5k).
+* Control runs (cluster 9161786, `chtc/dp_check.sub`: N=50, seed 1, 30k iterations, 50-episode evals every 5k):
+| | `pd_joint_pos` | `pd_ee_delta_pos` |
+|---|---|---|
+| official demos | E1: 0 at every eval (grasps, doesn't place) | E2: 0 until 20k; **4% at 25k** (2% at end), 2% at 30k |
+| ours | diag (N=50 s4): 0 (doesn't grasp); 9160478 (100k): 0 | E3: running |
+  E2 = ManiSkill's own StackCube rgb setting: the pipeline can produce stacking policies, but 50 demos × 30k
+  iterations is barely past the start of learning; ee-delta learned placing before joint control did.
 * Outputs in `data/a5/` (not in git): E1 and diag tars with checkpoints, fixed-run tar.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
