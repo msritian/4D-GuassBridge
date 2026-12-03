@@ -247,7 +247,27 @@ a copy of `train_rgbd.py` (each replacement asserted to match exactly once):
 (request lowered to 24 GB). No final evaluation at 2k because DP only evaluates when `total_iters % eval_freq == 0`.
 Estimate per full run: 100k iterations ≈ 80 min + 11 evaluations ≈ 2.1 h ≈ 3.5–4 h (< 12 h limit).
 
-**Full runs:** cluster 9160017 (9 jobs, submitted 2026-12-03 10:40 CST). Results: pending.
+**First batch (cluster 9160017, joint-limit action scaling): every evaluation 0%** (`success_once` 0 in all of them;
+N=10 seed 2 ran the full 100k: 11 × 0). Cancelled 13:50–14:20 (job .3 had also been evicted once, code 1013, and
+restarted from 0: DP cannot resume). Second patch (scaling by training-data min/max, commit 79f822f), job 9160478
+(ours, N=50, 100k): also 11 × 0.
+
+**Why (2026-12-03 afternoon): pipeline is correct, the policies don't learn the whole task.**
+* Code checks: eval env obs == demo obs at the demo seed (state and rgb difference 0.0); demo actions solve the task
+  in the eval env; EMA weights copied before each eval; action-chunk indexing, padding, frame stacking as in training.
+* Probe of saved checkpoints (`--save-freq`; open loop = predict on training frames, closed loop = one episode from
+  that demo's seed, CPU in Docker):
+| Checkpoint (20k iters, N=50) | open-loop error | closed loop |
+|---|---|---|
+| official ManiSkill demos, `pd_joint_pos` (E1, job 9161786.0) | 0.002–0.005 rad | grasps cube A at step 48, lifts 8–12 cm, carries it around, drops and re-grasps; never places on B |
+| ours, `pd_joint_pos` (diag, job 9161048) | 0.002–0.010 rad | gets within 3–5 cm of cube A, never grasps; pushes it ~15 cm; gripper command oscillates |
+* Ours vs official: joint-7 (wrist) range over the 50 training demos is −3.1…2.8 rad (4 grasp yaws, `grasp_yaw_k`)
+  vs −1.15…−0.30 rad; our demos are also slower (median 172 vs ~100 steps) with random heights/via points/speeds.
+  So each grasp mode has ~12 demos: the policy averages between modes near the cube.
+* Diag eval videos (`data/a5/diag/…/videos/`, 10 per eval): the arm goes to the cubes and hovers over them.
+* Still running: E2 official × `pd_ee_delta_pos` (ManiSkill's own StackCube rgb setting), E3 ours ×
+  `pd_ee_delta_pos` (cluster 9161786.1–2, `chtc/dp_check.sub`, 30k iterations, 50-episode evals every 5k).
+* Outputs in `data/a5/` (not in git): E1 and diag tars with checkpoints, fixed-run tar.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
