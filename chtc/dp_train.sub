@@ -10,8 +10,8 @@ arguments               = $(n) $(seed) $(iters) --eval-freq 10000
 transfer_input_files    = https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/StackCube-v1_raw_policy_real.tar
 should_transfer_files   = YES
 when_to_transfer_output = ON_EXIT
-transfer_output_files   = dp_R$(n)_s$(seed).tar
-transfer_output_remaps  = "dp_R$(n)_s$(seed).tar = dp_runs/dp_R$(n)_s$(seed).tar"
+transfer_output_files   = dp_ours_pd_joint_pos_R$(n)_s$(seed).tar
+transfer_output_remaps  = "dp_ours_pd_joint_pos_R$(n)_s$(seed).tar = dp_runs/dp_ours_pd_joint_pos_R$(n)_s$(seed).tar"
 request_gpus            = 1
 +WantGPULab             = true
 +GPUJobLength           = "short"

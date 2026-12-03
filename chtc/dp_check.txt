@@ -1,0 +1,3 @@
+50 1 30000 official pd_joint_pos
+50 1 30000 official pd_ee_delta_pos
+50 1 30000 ours pd_ee_delta_pos

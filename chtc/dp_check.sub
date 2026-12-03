@@ -1,0 +1,26 @@
+# A5 control experiments (progress.md A5): DEMOS x CTRL, short runs, one GPU job per line of chtc/dp_check.txt.
+# On the submit node:  mkdir -p dp_runs logs && condor_submit chtc/dp_check.sub
+# Same job as dp_train.sub; 30k iterations, 50-episode evaluations every 5k (7 incl. iteration 0), checkpoints every
+# 10k so a run at 0% can still be inspected. ≈ 1-1.25 h per job once it starts.
+universe                = container
+container_image         = docker://bejuzb0/gaussbridge:0.3
+executable              = chtc/dp_train.sh
+arguments               = $(n) $(seed) $(iters) --eval-freq 5000 --num-eval-episodes 50 --save-freq 10000
+environment             = "DEMOS=$(demos) CTRL=$(ctrl)"
+transfer_input_files    = https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/StackCube-v1_raw_policy_real.tar
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = dp_$(demos)_$(ctrl)_R$(n)_s$(seed).tar
+transfer_output_remaps  = "dp_$(demos)_$(ctrl)_R$(n)_s$(seed).tar = dp_runs/dp_$(demos)_$(ctrl)_R$(n)_s$(seed).tar"
+request_gpus            = 1
++WantGPULab             = true
++GPUJobLength           = "short"
+gpus_minimum_capability = 8.0
+gpus_maximum_capability = 9.0
+request_cpus            = 12
+request_memory          = 24GB
+request_disk            = 20GB
+log                     = logs/dp_$(Cluster).log
+output                  = logs/dp_$(Cluster).$(Process).out
+error                   = logs/dp_$(Cluster).$(Process).err
+queue n, seed, iters, demos, ctrl from chtc/dp_check.txt

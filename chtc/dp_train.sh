@@ -1,24 +1,39 @@
 #!/bin/bash
 # A5: ManiSkill Diffusion Policy baseline (R-N) on our StackCube policy-real demos, one GPU job per (N, seed).
 # usage (chtc/dp_train.sub, image bejuzb0/gaussbridge:0.3): dp_train.sh <num_demos> <seed> <total_iters> [extra train args]
-# Input: StackCube-v1_raw_policy_real.tar (release data-a4-v1: state-only demos, seeds 30000-30099, 99 demos).
-# Output: dp_R<N>_s<seed>.tar = runs/<exp> (tensorboard, checkpoints) + GPU memory samples; logs in the job's .out.
+# Optional env: DEMOS=ours (default: our policy_real demos, StackCube-v1_raw_policy_real.tar from release data-a4-v1,
+#   seeds 30000-30099, 99 demos) | official (ManiSkill's motion-planning demos, downloaded in the job);
+#   CTRL=pd_joint_pos (default) | pd_ee_delta_pos (converted by replay; ManiSkill's own StackCube rgb setting).
+# Output: dp_<DEMOS>_<CTRL>_R<N>_s<seed>.tar = runs/<exp> (tensorboard, checkpoints) + GPU memory samples; logs in .out.
 set -euo pipefail
 n=$1 seed=$2 iters=$3
 shift 3
 export HOME=$PWD MS_SKIP_ASSET_DOWNLOAD_PROMPT=1 PYTHONUNBUFFERED=1  # caches go under ~; unbuffered: condor_tail shows evals live
-exp=dp_R${n}_s${seed}
+demos=${DEMOS:-ours} ctrl=${CTRL:-pd_joint_pos}
+exp=dp_${demos}_${ctrl}_R${n}_s${seed}
 cpus=${OMP_NUM_THREADS:-$(nproc)}  # HTCondor sets OMP_NUM_THREADS = request_cpus
 mkdir -p demos out
-tar -xf StackCube-v1_raw_policy_real.tar -C demos
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv -l 60 > out/gpu_mem.csv &
 
-# 1. One file, seed order (30000-30049 has 49 demos, so N = 50 reaches 30050). The demo JSON's env_kwargs carry
-#    render_backend="sapien_cpu", which replay keeps: NVIDIA Vulkan where the node mounts it, lavapipe otherwise.
-python -c "from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
+# 1. Demos -> demos/real.h5 (state only), then replay to rgb in $ctrl. Replay takes env_kwargs from the demo JSON, and
+#    render_backend="sapien_cpu" there makes it use NVIDIA Vulkan where the node mounts it, lavapipe otherwise.
+if [ "$demos" = official ]; then
+    python -m mani_skill.utils.download_demo StackCube-v1 --output_dir dl
+    cp dl/StackCube-v1/motionplanning/trajectory.h5 demos/real.h5
+    python -c "import json; p = 'dl/StackCube-v1/motionplanning/trajectory.json'; d = json.load(open(p)); \
+d['env_info']['env_kwargs']['render_backend'] = 'sapien_cpu'; json.dump(d, open('demos/real.json', 'w'))"
+else  # ours: one file in seed order (30000-30049 has 49 demos, so N = 50 reaches 30050)
+    tar -xf StackCube-v1_raw_policy_real.tar -C demos
+    python -c "from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
 m('demos/real.h5', ['demos/policy_real_30000.h5', 'demos/policy_real_30050.h5'])"
-python -m mani_skill.trajectory.replay_trajectory --traj-path demos/real.h5 --use-env-states -b physx_cpu -o rgb \
-    -c pd_joint_pos --save-traj --count "$n" -n "$(( n < cpus ? n : cpus ))"
+fi
+if [ "$ctrl" = pd_joint_pos ]; then  # same control mode as recorded: replay states exactly
+    replay=(--use-env-states --count "$n")
+else  # conversion re-simulates and drops failed demos: replay extra, DP takes the first N
+    replay=(--use-first-env-state --count "$((n + 10))")
+fi
+python -m mani_skill.trajectory.replay_trajectory --traj-path demos/real.h5 -b physx_cpu -o rgb -c "$ctrl" \
+    --save-traj "${replay[@]}" -n "$(( n < cpus ? n : cpus ))"
 
 # 2. Run a patched copy of ManiSkill v3.0.1's train_rgbd.py:
 #    a. eval envs get render_backend="sapien_cpu" (default "gpu" crashes on nodes without NVIDIA Vulkan, S0.3);
@@ -57,8 +72,8 @@ for old, new in [
     s = s.replace(old, new)
 open("train_rgbd.py", "w").write(s)
 EOF
-python train_rgbd.py --env-id StackCube-v1 --demo-path demos/real.rgb.pd_joint_pos.physx_cpu.h5 \
-    --control-mode pd_joint_pos --sim-backend physx_cpu --obs-mode rgb --num-demos "$n" --seed "$seed" \
+python train_rgbd.py --env-id StackCube-v1 --demo-path "demos/real.rgb.$ctrl.physx_cpu.h5" \
+    --control-mode "$ctrl" --sim-backend physx_cpu --obs-mode rgb --num-demos "$n" --seed "$seed" \
     --total-iters "$iters" --max-episode-steps 400 --no-capture-video --exp-name "$exp" "$@"
 
 kill %1 || true
