@@ -1,0 +1,21 @@
+# S0.3 (b): GPU node check: CUDA in torch, gsplat render, ManiSkill with NVIDIA Vulkan (and the lavapipe fallback).
+#   condor_submit chtc/gpu_check.sub      (3 copies: NVIDIA Vulkan differs between nodes)
+# GPU lines follow Shivam's chtc/train.sub. gpus_maximum_capability = 9.0 keeps jobs off Blackwell (12.0) GPUs, which
+# torch 2.5.1 and our gsplat build have no kernels for.
+universe                = container
+container_image         = docker://bejuzb0/gaussbridge:0.2
+executable              = chtc/gpu_check.sh
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+request_gpus            = 1
++WantGPULab             = true
++GPUJobLength           = "short"
+gpus_minimum_capability = 8.0
+gpus_maximum_capability = 9.0
+request_cpus            = 2
+request_memory          = 8GB
+request_disk            = 10GB
+log                     = logs/gpu_check_$(Cluster).log
+output                  = logs/gpu_check_$(Cluster).$(Process).out
+error                   = logs/gpu_check_$(Cluster).$(Process).err
+queue 3

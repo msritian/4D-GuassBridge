@@ -14,7 +14,7 @@ Status: todo · in progress · done · blocked
 |---|---|---|---|---|
 | S0.1 Repo scaffold [S1] | Amogh (Shivam's task) | done on Windows (2026-11-11); Linux = CI | `pyproject.toml`, `src/gaussbridge/__init__.py`, `tests/conftest.py`, `.gitattributes`, `.github/workflows/tests.yml`, README quick start | `pip install -e ".[dev]"` keeps the installed torch; see S0.1 below |
 | S0.2 Laptops [S1] | each | in progress | Amogh: Windows done for B work (2026-11-10), see "Windows setup" | Macs can't run the planner natively (see Findings); use the CPU image below. Windows can't run the planner either (no mplib) |
-| S0.3 Docker + CHTC [S2] | Aditya | in progress (CPU part done 2026-11-21) | `docker/Dockerfile.cpu` (pushed as `bejuzb0/gaussbridge-cpu:0.2`), `chtc/` (run.sh, gen_shard.sh, gen_demos.sub + list, interactive.sub) | CPU jobs verified on CHTC (60/60); CUDA image + GPU submit files still todo; see S0.3 below |
+| S0.3 Docker + CHTC [S2] | Aditya | done (CPU 2026-11-21, GPU 2026-12-03); NVIDIA Vulkan depends on the node | `docker/Dockerfile.cpu` (`bejuzb0/gaussbridge-cpu:0.2`), `docker/Dockerfile.gpu` (`bejuzb0/gaussbridge:0.2`, gsplat precompiled), `chtc/` (run.sh, gen_shard.sh, gen_demos.sub + list, interactive.sub, gpu_check.sh/.sub) | CPU jobs 60/60; GPU: CUDA + gsplat work, NVIDIA Vulkan missing on 2 of 3 GPU nodes → ManiSkill renders with lavapipe there; see S0.3 below |
 | A1 Randomised planner | Aditya | done (2026-11-06) | `src/gaussbridge/sim/planner_gen.py`, `scripts/gen_demos.py`, `scripts/plot_refs.py`, `tests/test_planner_gen.py` | 80% / 100% success per attempt; see A1 below |
 | A2 Extraction to Episodes | Aditya | done (2026-11-12) | `src/gaussbridge/sim/extract.py`, `scripts/extract_episodes.py`, `tests/test_extract.py` | 24/24 dev demos: one grasp interval, finger 18.3 mm; see A2 below |
 | A3 Physics replay [A2] | Aditya | done (2026-11-13) | `src/gaussbridge/sim/replay.py`, `scripts/replay_episodes.py` | 40/40 succeed after round trip, end error ≤ 5.6 mm (bound 1 cm); see A3 below |
@@ -181,8 +181,41 @@ condor_watch_q                            # CHTC asks for this instead of `watch
 | smoke, 2 seeds × 2 refs | 8921124 | 4/4 demos, exit 0 | 2 min submit → tar back (18 s executing) | CPU 0.86, memory 550 MB (4 GB), disk 17 MB (4 GB) |
 | full, 60 jobs | 8921291 | 60/60 exit 0, no holds | ≈ 15 min (58 started within 1 min; the 800-demo test shards finish last) | — |
 Requests lowered to 2 GB memory / 2 GB disk from the smoke numbers (CHTC: tune requests from the job log). The image
-download does not count against `request_disk`. Still todo for S0.3: the CUDA image (CLAUDE.md §3.4) and GPU submit
-files, for A5 / B5.
+download does not count against `request_disk`.
+
+## S0.3 — GPU image and GPU node check (2026-12-03)
+
+* Image: **`bejuzb0/gaussbridge:0.2`** (public, 4.3 GB), `docker/Dockerfile.gpu`: torch 2.5.1 (CUDA 12.4),
+  mani_skill 3.0.1, **gsplat 1.5.3 precompiled** for GPU capability 8.0/8.6/8.9/9.0, the ManiSkill v3.0.1 Diffusion
+  Policy baseline at `/opt/ManiSkill/examples/baselines/diffusion_policy` (+ diffusers 0.31.0, tyro 0.9.2), NVIDIA
+  Vulkan ICD files, and lavapipe. `0.1` (Nov 22) is the same without gsplat; use `0.2`.
+* Two stages: gsplat is compiled in `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` (has nvcc; no GPU needed with
+  `TORCH_CUDA_ARCH_LIST`) and only the wheel is copied into the Debian trixie runtime (keeps Mesa 25 lavapipe, which
+  SAPIEN accepts). Built on an M3 Mac under x86 emulation in **16 min** (gsplat compile 11 min, `MAX_JOBS=2` for
+  Docker's 8 GB VM). Jobs load `gsplat.csrc` directly: no JIT compile on the node.
+* `chtc/gpu_check.sub` (3 copies) + `chtc/gpu_check.sh`: nvidia-smi, torch CUDA, Vulkan devices + which NVIDIA
+  graphics libraries the node mounted, gsplat render of 1k random Gaussians, ManiSkill StackCube rgb with
+  `render_backend="gpu"` and `"sapien_cpu"`.
+
+**Results on CHTC (ap2002):**
+| Cluster | Node, GPU | torch CUDA | gsplat | NVIDIA Vulkan | ManiSkill rgb, 20 steps |
+|---|---|---|---|---|---|
+| 9011769 (image 0.1) | gpu4006, L40S | ✓ | — | ✗ (llvmpipe only) | `gpu`: crash "Failed to find a supported physical device cuda:0" |
+| 9014195 (image 0.1) | sgomezgpu6000, RTX PRO 6000 Blackwell (cap. 12.0) | ✗ no sm_120 kernels in torch 2.5.1 | — | ✓ (graphics libs mounted) | `gpu`: crash (torch CUDA); `sapien_cpu`: 0.07 s on the NVIDIA GPU |
+| 9159224 ×3 (image 0.2) | gpu5000, H200 | ✓ | ✓ precompiled, 1k Gaussians 256² in 0.5 s | ✗ (only `libnvidia-gpucomp` mounted) | `gpu`: crash; `sapien_cpu`: 2.2 s (lavapipe) |
+Jobs used ≤ 1 GB memory; 15 s executing once the node has the image (104 s with the image download); 5–15 min wait
+for a GPU.
+
+**What this means**
+* **Keep GPU jobs off Blackwell:** `gpus_maximum_capability = 9.0` (Shivam's `train.sub` already has it).
+* **NVIDIA Vulkan depends on the node and we cannot fix it in the image:** on gpu4006 and gpu5000 the runtime mounts
+  NVIDIA's compute libraries but not the graphics ones (`libGLX_nvidia`, `libnvidia-glcore`, `libnvidia-glvkspirv`).
+  So S0.3 acceptance (b) "NVIDIA Vulkan works" holds only on some nodes. In GPU jobs, create ManiSkill envs with
+  `render_backend="sapien_cpu"`: it uses NVIDIA Vulkan where mounted and lavapipe otherwise (ManiSkill's default
+  `"gpu"` crashes whenever torch sees CUDA but Vulkan has no NVIDIA device).
+* **Lavapipe cost:** ≈ 0.11 s per StackCube step (2 cameras, 128²) vs ≈ 3.5 ms with NVIDIA Vulkan. For A5 the
+  Diffusion Policy training loop needs no rendering, but its periodic evaluation (100 episodes × ≤ 400 steps) would
+  take ≈ 1 h each with lavapipe: evaluate less often during training, full evaluation at the end (or on CPU jobs).
 
 ## A4 — full datasets
 
@@ -422,5 +455,10 @@ $py = "$env:USERPROFILE\anaconda3\envs\gaussbridge\python.exe"
   device"); Debian trixie (Mesa 25) works, so the image uses it. The driver file name differs by distro
   (`lvp_icd.json` on trixie, `lvp_icd.x86_64.json` on bookworm). Added to CLAUDE.md §3.3.
 * Confirmed: env creation fails without a Vulkan device even with `render_backend="none"`.
+* **CHTC GPU nodes (2026-12-03, S0.3):** Blackwell GPUs (capability 12.0) are in the GPU Lab and torch 2.5.1 cannot
+  run on them → `gpus_maximum_capability = 9.0`. Most nodes we got have no NVIDIA Vulkan → ManiSkill in GPU jobs needs
+  `render_backend="sapien_cpu"`. Details in S0.3 GPU above.
+* **Docker Desktop on a Mac that slept:** builds (even a two-line Dockerfile) hang before step 1 and the VM clock is
+  stale. Quit "Docker Desktop" (not "Docker") and reopen it; run long builds under `caffeinate -i`.
 * **StackCube-v1 also defaults to `max_episode_steps=50`** (CLAUDE.md §5 only says PickCube). Our demos are
   113–260 steps, so always override it. Added to CLAUDE.md §5.
