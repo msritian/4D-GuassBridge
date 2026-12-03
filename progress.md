@@ -19,7 +19,8 @@ Status: todo · in progress · done · blocked
 | A2 Extraction to Episodes | Aditya | done (2026-11-12) | `src/gaussbridge/sim/extract.py`, `scripts/extract_episodes.py`, `tests/test_extract.py` | 24/24 dev demos: one grasp interval, finger 18.3 mm; see A2 below |
 | A3 Physics replay [A2] | Aditya | done (2026-11-13) | `src/gaussbridge/sim/replay.py`, `scripts/replay_episodes.py` | 40/40 succeed after round trip, end error ≤ 5.6 mm (bound 1 cm); see A3 below |
 | A4 Full datasets | Aditya | done (2026-11-21) | release `data-a4-v1`, `data_stats/*.json`, `scripts/dataset_stats.py` | 24,096 episodes, all splits within 1% of plan, replay 20/20 per task; see A4 below |
-| A5–A7 | Aditya | todo | — | |
+| A5 DP baseline [S0.3] | Aditya | in progress (2026-12-03) | `chtc/dp_train.{sh,sub}`, `chtc/dp_train.txt`, `chtc/dp_smoke.txt`, image `bejuzb0/gaussbridge:0.3` | DP v3.0.1 needs 3 patches + gymnasium 0.29.1 for `pd_joint_pos`; local smoke passes; see A5 below |
+| A6–A7 | Aditya | todo | — | |
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
@@ -216,6 +217,32 @@ for a GPU.
 * **Lavapipe cost:** ≈ 0.11 s per StackCube step (2 cameras, 128²) vs ≈ 3.5 ms with NVIDIA Vulkan. For A5 the
   Diffusion Policy training loop needs no rendering, but its periodic evaluation (100 episodes × ≤ 400 steps) would
   take ≈ 1 h each with lavapipe: evaluate less often during training, full evaluation at the end (or on CPU jobs).
+
+## A5 — Diffusion Policy baseline (in progress, 2026-12-03)
+
+**Job** (`chtc/dp_train.sub`, one GPU job per line of `chtc/dp_train.txt`: N ∈ {10, 25, 50} × seeds {1, 2, 3},
+100k iterations): download `StackCube-v1_raw_policy_real.tar` from release `data-a4-v1` (HTCondor https input) → merge
+the two shards in seed order → `replay_trajectory --use-env-states -o rgb --count N` (the demo JSON's
+`render_backend="sapien_cpu"` carries over) → patched `train_rgbd.py` → `dp_runs/dp_R<N>_s<seed>.tar` (TensorBoard,
+best checkpoints, `gpu_mem.csv` sampled every 60 s). The outlier `30076_00` (1,802 steps) is never used: seeds
+30000–30049 hold 49 demos, so N = 50 stops at 30050.
+
+**ManiSkill v3.0.1's DP does not train `pd_joint_pos` as shipped** (CLAUDE.md §5 assumed it did). `dp_train.sh` patches
+a copy of `train_rgbd.py` (each replacement asserted to match exactly once):
+* dataset: `NotImplementedError` for non-delta control modes → pad after a trajectory with its last action (absolute
+  targets: arm and gripper hold still; the code's own NOTE suggests this);
+* agent: asserts action space = [−1, 1] because DDPM clips samples there; our arm targets are radians → actions mapped
+  to [−1, 1] by the action-space bounds (= joint limits; gripper already [−1, 1]) in `compute_loss`, mapped back in
+  `get_action`;
+* eval envs: `render_backend="sapien_cpu"` (S0.3).
+* `evaluate()` reads the vector env's `info["final_info"]`, which gymnasium 1.x removed (`KeyError` with 1.4.0) →
+  image **`0.3`** pins `gymnasium==0.29.1` (ManiSkill 3.0.1's minimum; no pip conflicts).
+
+**Local smoke** (image 0.2 + gymnasium 0.29.1, M3 Mac, x86 emulation, CPU): 2 demos replayed 2/2, 20 iterations,
+3 evaluations of 2 episodes, output tar written. Not yet run on CHTC.
+
+Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
+the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
 
 ## A4 — full datasets
 

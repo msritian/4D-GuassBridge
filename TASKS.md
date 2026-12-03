@@ -62,7 +62,7 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: counts within 10% of plan; a stats JSON committed (`data_stats/<env>.json`); 20 random episodes replay
   successfully.
 
-### A5 Reproduce the Diffusion Policy baseline — deps S0.3 — Status: todo
+### A5 Reproduce the Diffusion Policy baseline — deps S0.3 — Status: in progress (2026-12-03), `chtc/dp_train.*`; DP v3.0.1 patched for `pd_joint_pos`, see progress.md A5
 - Clone ManiSkill, `pip install -e examples/baselines/diffusion_policy`.
 - Replay our policy-real demos to rgb: `replay_trajectory --use-env-states -o rgb -c pd_joint_pos --save-traj`.
 - Train `train_rgbd.py` (rgb, pd_joint_pos, `--max_episode_steps 400`, N ∈ {10, 25, 50}, 3 seeds) on StackCube.
