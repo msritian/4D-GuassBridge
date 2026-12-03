@@ -21,7 +21,7 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: `python -m mani_skill.examples.motionplanning.panda.run -e StackCube-v1 -n 3 --only-count-success`
   produces `demos/StackCube-v1/motionplanning/*.h5` (use `-b cpu`; with lavapipe set `VK_ICD_FILENAMES`).
 
-### S0.3 Docker image + CHTC — owner: Aditya — Status: in progress — CPU part done (2026-11-21): image `bejuzb0/gaussbridge-cpu:0.2`, 60/60 CHTC jobs; CUDA image + GPU job todo
+### S0.3 Docker image + CHTC — owner: Aditya — Status: done (CPU 2026-11-21, GPU 2026-12-03): images `bejuzb0/gaussbridge-cpu:0.2` and `bejuzb0/gaussbridge:0.2` (gsplat precompiled); (a) ✓ 60/60 CPU jobs; (b) ✓ CUDA + gsplat, NVIDIA Vulkan only on some nodes → `render_backend="sapien_cpu"`; see progress.md
 - Build the image in §3.4 (gsplat from source with `TORCH_CUDA_ARCH_LIST`), push `gaussbridge:0.1`.
 - Request group staging dir; write `chtc/run.sh` and the submit templates (§3.5): CPU job, GPU short/resumable job,
   interactive job.

@@ -114,6 +114,10 @@ python -m mani_skill.examples.demo_random_action -e StackCube-v1   # smoke test 
 * **GPU nodes:** install `libvulkan1` and the NVIDIA ICD files (copy from ManiSkill's `docker/` folder):
   `/usr/share/vulkan/icd.d/nvidia_icd.json`, `/usr/share/glvnd/egl_vendor.d/10_nvidia.json`,
   `/etc/vulkan/implicit_layer.d/nvidia_layers.json` (needed on A100). Container env: `NVIDIA_DRIVER_CAPABILITIES=all`.
+  **CHTC (verified 2026-12-03):** most GPU nodes we got (L40S gpu4006, H200 gpu5000) mount NVIDIA's compute libraries
+  but not its graphics ones, so Vulkan sees only lavapipe, and ManiSkill's default `render_backend="gpu"` crashes
+  ("Failed to find a supported physical device cuda:0") whenever torch sees CUDA. In GPU jobs create envs with
+  `render_backend="sapien_cpu"` (NVIDIA Vulkan where mounted, else lavapipe ≈ 0.11 s per StackCube step).
 * **CPU-only nodes / laptops:** `apt-get install mesa-vulkan-drivers libvulkan1` (lavapipe), then
   `export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` and create envs with
   `render_backend="sapien_cpu"`. Verified: motion planning, state extraction and small captures work this way.
@@ -154,6 +158,10 @@ JSON contents for the three NVIDIA files (from ManiSkill `docker/`):
 `nvidia_layers.json` = the `VK_LAYER_NV_optimus` layer file in ManiSkill `docker/nvidia_layers.json`.
 Push with a **new tag per change** (`<dockerhub_user>/gaussbridge:0.1`, `0.2`, …). Never use `latest` (CHTC caches).
 Recommended: build from source with the arch list so jobs don't JIT-compile gsplat each time.
+**As built (S0.3, 2026-12-03): `bejuzb0/gaussbridge:0.2`, `docker/Dockerfile.gpu`.** Differs from the sketch above:
+gsplat is compiled in a `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` stage and copied in as a wheel; the runtime base
+is Debian trixie (same as `Dockerfile.cpu`, Mesa 25 lavapipe); it also holds the ManiSkill v3.0.1 Diffusion Policy
+baseline at `/opt/ManiSkill/examples/baselines/diffusion_policy`. Builds on an M3 Mac (x86 emulation) in ~16 min.
 
 ### 3.5 Compute: CHTC (UW–Madison) + Colab
 
@@ -164,6 +172,8 @@ Verified from CHTC docs (2026):
 * Submit file basics: `universe = container`, `container_image = docker://<user>/gaussbridge:0.3`,
   `request_gpus = 1`, `+WantGPULab = true`, `+GPUJobLength = "short"` (12 h) | `"medium"` (24 h, default) | `"long"` (7 days),
   `gpus_minimum_memory = 40000` (MB), `gpus_minimum_capability = 8.0`, `+is_resumable = true` (backfill; jobs < 4–6 h or checkpointing).
+  **Always add `gpus_maximum_capability = 9.0`:** the GPU Lab has Blackwell GPUs (capability 12.0, e.g. RTX PRO 6000)
+  and torch 2.5.1 / our gsplat build have no kernels for them (verified 2026-12-03).
 * Per-user GPU limits: short ≤ 2/3 of GPU Lab GPUs, medium ≤ 1/3, long ≤ 4 GPUs. Three accounts = 3× quota.
 * GPU Lab (open capacity): H200 141 GB, H100 80 GB, A100 80/40 GB, L40/L40S 44 GB, RTX PRO 6000 94 GB, … L40S are
   plentiful and fine for rendering and model training.
@@ -195,6 +205,7 @@ request_gpus = 1
 +WantGPULab = true
 +GPUJobLength = "short"
 gpus_minimum_memory = 40000
+gpus_maximum_capability = 9.0
 +is_resumable = true
 request_cpus = 8
 request_memory = 48GB
