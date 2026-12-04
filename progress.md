@@ -300,7 +300,13 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
     100 demos 0.90). Training iterations, eval episodes and control mode are not stated there; `baselines.sh` uses
     `pd_ee_delta_pos`, 100k iterations, max steps 200. Our best is 0.12 → a real gap in our setup.
   * Unpatched check (cluster 9213358, `condor_submit chtc/dp_check.sub patch=stock sfx=_stock`): official N=100,
-    100k, ManiSkill's `train_rgbd.py` with only the render-backend patch (`PATCH=stock` in `dp_train.sh`).
+    100k, ManiSkill's `train_rgbd.py` with only the render-backend patch (`PATCH=stock` in `dp_train.sh`). Result: peak
+    10%, mean 4.6% over 15k–100k (patched: 12%, 4.8%) → **our patches are not the cause.** Also checked: ManiSkill's
+    `main` DP code is identical to v3.0.1 (`train_rgbd.py` and `diffusion_policy/*`); training frames from both
+    cameras look correct (lavapipe); the best patched checkpoint mostly hovers 3–10 cm from cube A (5/8 episodes),
+    grasps in 3/8, lifts once, never places. Gap to the paper's 0.61 is outside the training code (env version,
+    rendering, eval protocol). PickCube check (official demos, ManiSkill recipe N=100 30k, paper 0.76): cluster
+    9239201, `condor_submit chtc/dp_check.sub task=PickCube-v1 patch=stock sfx=_pick`.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
