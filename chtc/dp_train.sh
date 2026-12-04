@@ -2,7 +2,8 @@
 # A5: ManiSkill Diffusion Policy baseline (R-N) on our StackCube policy-real demos, one GPU job per (N, seed).
 # usage (chtc/dp_train.sub, image bejuzb0/gaussbridge:0.3): dp_train.sh <num_demos> <seed> <total_iters> [extra train args]
 # Optional env: DEMOS=ours (default: our policy_real demos, StackCube-v1_raw_policy_real.tar from release data-a4-v1,
-#   seeds 30000-30099, 99 demos) | official (ManiSkill's motion-planning demos, downloaded in the job);
+#   seeds 30000-30099, 99 demos) | canon (canonical-knob policy demos, chtc/gen_canon.txt, seeds 30000-30199, shipped as
+#   dp_inputs/StackCube-v1_raw_policy_canon.tar) | official (ManiSkill's motion-planning demos, downloaded in the job);
 #   CTRL=pd_joint_pos (default) | pd_ee_delta_pos (converted by replay; ManiSkill's own StackCube rgb setting).
 # Output: dp_<DEMOS>_<CTRL>_R<N>_s<seed>.tar = runs/<exp> (tensorboard, checkpoints) + GPU memory samples; logs in .out.
 set -euo pipefail
@@ -22,10 +23,11 @@ if [ "$demos" = official ]; then
     cp dl/StackCube-v1/motionplanning/trajectory.h5 demos/real.h5
     python -c "import json; p = 'dl/StackCube-v1/motionplanning/trajectory.json'; d = json.load(open(p)); \
 d['env_info']['env_kwargs']['render_backend'] = 'sapien_cpu'; json.dump(d, open('demos/real.json', 'w'))"
-else  # ours: one file in seed order (30000-30049 has 49 demos, so N = 50 reaches 30050)
-    tar -xf StackCube-v1_raw_policy_real.tar -C demos
-    python -c "from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
-m('demos/real.h5', ['demos/policy_real_30000.h5', 'demos/policy_real_30050.h5'])"
+else  # ours / canon: one file in seed order (policy_real 30000-30049 has 49 demos, so N = 50 reaches 30050)
+    split=policy_$([ "$demos" = canon ] && echo canon || echo real)
+    tar -xf "StackCube-v1_raw_$split.tar" -C demos
+    python -c "import glob; from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
+m('demos/real.h5', sorted(glob.glob('demos/${split}_*.h5')))"
 fi
 if [ "$ctrl" = pd_joint_pos ]; then  # same control mode as recorded: replay states exactly
     replay=(--use-env-states --count "$n")
