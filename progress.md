@@ -284,6 +284,8 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
   h5/json/knobs of the 4 shards; copy in `data/a5/canon/`), `DEMOS=canon` in `dp_train.sh`.
 * Next check (cluster 9162686, `pd_ee_delta_pos`, evals every 5k, 50 episodes): canon N=50 30k (vs E3),
   canon N=100 100k, official N=100 100k (reference ceiling at that budget).
+  * canon N=50 30k (9162686.0): 0, 0, 0, **2% at 15k**, then 0 → same as E3 (ours) and E2 (official) at this
+    budget. Consistent demos alone don't fix N=50 × 30k; the limit is demos × iterations for every source.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
