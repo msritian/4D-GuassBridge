@@ -336,7 +336,19 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
   `dp_inputs/PickCube-v1_raw_policy_canon.tar`; `chtc/dp_train.sub` = N ∈ {10, 25, 50, 100} × seeds 1–3,
   `pd_ee_delta_pos`, 30k iterations (ManiSkill's PickCube recipe), 100-episode evals every 5k, 200-step episodes
   (`MAXSTEPS`, ≈ 2× mean demo). Outputs `dp_runs/dp_canon_pick_pd_ee_delta_pos_R<N>_s<seed>.tar`. Submitted
-  2026-12-04 as cluster 9252311 (12 jobs).
+  2026-12-04 as cluster 9252311 (12 jobs, ~35 min each on a GPU; all exit 0). Copies in `data/a5/pick/`.
+  **Result — PickCube R-N baseline (`success_once`, 100 episodes per eval, evals at 0, 5k, …, 30k):**
+
+  | N | peak per seed (s1, s2, s3) | mean ± std of peak | at 30k (mean) | `success_at_end` peak (mean) |
+  |---|---|---|---|---|
+  | 10 | 1, 3, 1% | 1.7 ± 1.2% | 1.0% | 0.7% |
+  | 25 | 5, 5, 4% | 4.7 ± 0.6% | 1.0% | 2.7% |
+  | 50 | 45, 54, 22% | 40.3 ± 16.5% | 37.7% | 20.0% |
+  | 100 | 81, 84, 74% | 79.7 ± 5.1% | 75.3% | 56.0% |
+
+  N=100 matches ManiSkill's own demos (paper 0.76, their W&B run 0.82, our official-demo check 0.86), so the
+  canonical planner demos are as learnable as ManiSkill's. The curve jumps between N=25 (≈5%) and N=100 (≈80%):
+  R-10 / R-25 leave a wide margin for generated demos to show a gain in A7; N=50 has a large seed spread (22–54%).
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
