@@ -313,6 +313,15 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
     StackCube gap is task-specific (we cannot reproduce that number), not a pipeline bug.
   * Implication for §10.3: StackCube DP rgb at N ≤ 100 gives no usable baseline. PickCube does (86% at N=100), so
     a PickCube R-N curve (N = 10…100, canonical demos) has room for generated data to help. Team decision.
+  * **Paper vs public code (2026-12-04): no setup difference; the paper's 0.61 is not what ManiSkill's own code gets.**
+    The paper's appendix gives no DP settings beyond "motion planning demos, best success during training".
+    `train_rgbd.py`, `baselines.sh` (StackCube rgb: `pd_ee_delta_pos`, 100k iters, max steps 200, `physx_cpu`) and
+    `scripts/data_generation/replay_for_il_baselines.sh` (`--use-first-env-state -c pd_ee_delta_pos -o rgb`) are
+    unchanged since the RGB baseline was added (PR #876, 2025-02-22) and match ours; StackCube env, `panda_wristcam`
+    and the table scene have no behavioural changes since 2024-08. ManiSkill's public W&B benchmark run of exactly
+    that command (wandb.ai/stonet2000/ManiSkill, run `oj2viw5q`, StackCube rgb 100 demos, 2025-02-23): `success_once`
+    0 until 15k, then 1–8%, **peak 8%, final 6%** — the same as our 8–12%. Their PickCube rgb run (`2j97yoou`): 81%
+    (ours 86%). Only one seed exists for each. **Decision (Aditya, 2026-12-04): A5/A7 downstream task = PickCube-v1.**
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.

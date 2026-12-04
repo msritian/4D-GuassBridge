@@ -644,6 +644,9 @@ robot asset. 20 test episodes, all frames.
 ### 10.3 Downstream (the headline result)
 ManiSkill Diffusion Policy (`train_rgbd.py`, rgb, `pd_joint_pos`, `max_episode_steps 400`, 3 training seeds,
 evaluate 100 episodes each on disjoint seeds). StackCube primary, PickCube secondary.
+**Changed in A5 (2026-12-04): PickCube primary, `pd_ee_delta_pos`, canonical policy demos (§5).** DP rgb on StackCube
+with ≤ 100 demos peaks at ~8% in ManiSkill's own public W&B run (and ours), not the paper's 0.61, so it leaves no
+baseline to improve on; PickCube reaches 81–86% at N = 100 (progress.md A5).
 | Arm | Training data |
 |---|---|
 | R-N | N ∈ {10, 25, 50} real planner demos, ManiSkill-rendered |
