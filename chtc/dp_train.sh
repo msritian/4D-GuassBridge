@@ -11,7 +11,7 @@ n=$1 seed=$2 iters=$3
 shift 3
 export HOME=$PWD MS_SKIP_ASSET_DOWNLOAD_PROMPT=1 PYTHONUNBUFFERED=1  # caches go under ~; unbuffered: condor_tail shows evals live
 demos=${DEMOS:-ours} ctrl=${CTRL:-pd_joint_pos}
-exp=dp_${demos}_${ctrl}_R${n}_s${seed}
+exp=dp_${demos}${PATCH:+_$PATCH}_${ctrl}_R${n}_s${seed}
 cpus=${OMP_NUM_THREADS:-$(nproc)}  # HTCondor sets OMP_NUM_THREADS = request_cpus
 mkdir -p demos out
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv -l 60 > out/gpu_mem.csv &
@@ -41,10 +41,11 @@ python -m mani_skill.trajectory.replay_trajectory --traj-path demos/real.h5 -b p
 #    a. eval envs get render_backend="sapien_cpu" (default "gpu" crashes on nodes without NVIDIA Vulkan, S0.3);
 #    b. pd_joint_pos support: v3.0.1 raises NotImplementedError for absolute control modes. Pad after the
 #       trajectory with the last action (absolute targets: holds arm and gripper still), as its own NOTE suggests.
+#    PATCH=stock applies only (a): ManiSkill's script otherwise as shipped (works for delta control modes only).
 python - /opt/ManiSkill/examples/baselines/diffusion_policy/train_rgbd.py <<'EOF'
-import sys
+import os, sys
 s = open(sys.argv[1]).read()
-for old, new in [
+patches = [
     ('render_mode="rgb_array",', 'render_mode="rgb_array", render_backend="sapien_cpu",'),
     ('raise NotImplementedError(f"Control Mode {args.control_mode} not supported")', 'self.pad_action_arm = None'),
     ("pad_action = torch.cat((self.pad_action_arm, gripper_action[None]), dim=0)",
@@ -69,7 +70,8 @@ for old, new in [
      "        action_seq = 2 * (action_seq - self.act_lo) / (self.act_hi - self.act_lo) - 1\n"),
     ("return noisy_action_seq[:, start:end]  # (B, act_horizon, act_dim)",
      "return (noisy_action_seq[:, start:end] + 1) / 2 * (self.act_hi - self.act_lo) + self.act_lo"),
-]:
+]
+for old, new in patches[:1] if os.environ.get("PATCH") == "stock" else patches:
     assert s.count(old) == 1, old
     s = s.replace(old, new)
 open("train_rgbd.py", "w").write(s)
