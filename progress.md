@@ -295,6 +295,12 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
     match it. The ceiling is DP rgb × StackCube × 100 demos, not our demos. The planned R-N with N ∈ {10,25,50}
     would be ~0% for every arm → §10.3 needs more demos (curve over N), PickCube as primary, and/or more eval
     episodes. Still to rule out: our train_rgbd patches (an unpatched official run) and ManiSkill's reported number.
+  * **ManiSkill3 paper (arXiv 2410.00425, Table III, checked in the PDF):** DP, RGB, StackCube-v1, 100 motion-planning
+    demos = **0.61** best success during training (1000 demos 0.81; PickCube 100 demos 0.76; state obs: StackCube
+    100 demos 0.90). Training iterations, eval episodes and control mode are not stated there; `baselines.sh` uses
+    `pd_ee_delta_pos`, 100k iterations, max steps 200. Our best is 0.12 → a real gap in our setup.
+  * Unpatched check (cluster 9213358, `condor_submit chtc/dp_check.sub patch=stock sfx=_stock`): official N=100,
+    100k, ManiSkill's `train_rgbd.py` with only the render-backend patch (`PATCH=stock` in `dp_train.sh`).
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
