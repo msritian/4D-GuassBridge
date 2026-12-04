@@ -1,17 +1,19 @@
-# A5: Diffusion Policy baseline R-N on StackCube (CLAUDE.md §10.3), one GPU job per line of chtc/dp_train.txt.
+# A5: Diffusion Policy baseline R-N on PickCube (CLAUDE.md §10.3, changed 2026-12-04), one GPU job per line of
+# chtc/dp_train.txt: canonical planner demos (dp_inputs/PickCube-v1_raw_policy_canon.tar = flat h5/json of the
+# chtc/gen_canon_pick.txt shards), pd_ee_delta_pos, 30k iterations (ManiSkill's PickCube rgb recipe), 100-episode
+# evaluations every 5k (7 incl. iteration 0), 200-step episodes (≈ 2x the 87-step mean demo).
 # On the submit node, in a clone of the repo:  mkdir -p dp_runs logs && condor_submit chtc/dp_train.sub
-# First run: change the last line to "... from chtc/dp_smoke.txt" (N = 10, 2k iterations, 100-episode evaluations at iteration 0 and at the end).
-# GPU lines as in chtc/gpu_check.sub (no Blackwell). train_rgbd.py cannot resume, so no +is_resumable: a run must
-# finish within the 12 h "short" limit (100k iterations + 11 evaluations of 100 episodes: iteration 0, every 10k, end).
+# GPU lines as in chtc/gpu_check.sub (no Blackwell). train_rgbd.py cannot resume, so no +is_resumable.
 universe                = container
 container_image         = docker://bejuzb0/gaussbridge:0.3
 executable              = chtc/dp_train.sh
-arguments               = $(n) $(seed) $(iters) --eval-freq 10000
-transfer_input_files    = https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/StackCube-v1_raw_policy_real.tar
+arguments               = $(n) $(seed) $(iters) --eval-freq 5000 --num-eval-episodes 100
+environment             = "DEMOS=canon CTRL=pd_ee_delta_pos TASK=PickCube-v1 SFX=_pick MAXSTEPS=200"
+transfer_input_files    = dp_inputs/PickCube-v1_raw_policy_canon.tar
 should_transfer_files   = YES
 when_to_transfer_output = ON_EXIT
-transfer_output_files   = dp_ours_pd_joint_pos_R$(n)_s$(seed).tar
-transfer_output_remaps  = "dp_ours_pd_joint_pos_R$(n)_s$(seed).tar = dp_runs/dp_ours_pd_joint_pos_R$(n)_s$(seed).tar"
+transfer_output_files   = dp_canon_pick_pd_ee_delta_pos_R$(n)_s$(seed).tar
+transfer_output_remaps  = "dp_canon_pick_pd_ee_delta_pos_R$(n)_s$(seed).tar = dp_runs/dp_canon_pick_pd_ee_delta_pos_R$(n)_s$(seed).tar"
 request_gpus            = 1
 +WantGPULab             = true
 +GPUJobLength           = "short"

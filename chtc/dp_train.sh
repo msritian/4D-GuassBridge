@@ -1,17 +1,19 @@
 #!/bin/bash
-# A5: ManiSkill Diffusion Policy baseline (R-N) on our StackCube policy-real demos, one GPU job per (N, seed).
+# A5: ManiSkill Diffusion Policy baseline (R-N) on planner demos, one GPU job per (N, seed).
 # usage (chtc/dp_train.sub, image bejuzb0/gaussbridge:0.3): dp_train.sh <num_demos> <seed> <total_iters> [extra train args]
 # Optional env: DEMOS=ours (default: our policy_real demos, StackCube-v1_raw_policy_real.tar from release data-a4-v1,
 #   seeds 30000-30099, 99 demos) | canon (canonical-knob policy demos, chtc/gen_canon.txt, seeds 30000-30199, shipped as
 #   dp_inputs/StackCube-v1_raw_policy_canon.tar) | official (ManiSkill's motion-planning demos, downloaded in the job);
-#   CTRL=pd_joint_pos (default) | pd_ee_delta_pos (converted by replay; ManiSkill's own StackCube rgb setting).
+#   CTRL=pd_joint_pos (default) | pd_ee_delta_pos (converted by replay; ManiSkill's own StackCube rgb setting);
+#   TASK=StackCube-v1 (default) | PickCube-v1 (canon: <TASK>_raw_policy_canon.tar); SFX: name suffix (e.g. _pick);
+#   MAXSTEPS=400 (default): eval episode length (ManiSkill: ~2x the mean demo length).
 # Output: dp_<DEMOS>_<CTRL>_R<N>_s<seed>.tar = runs/<exp> (tensorboard, checkpoints) + GPU memory samples; logs in .out.
 set -euo pipefail
 n=$1 seed=$2 iters=$3
 shift 3
 export HOME=$PWD MS_SKIP_ASSET_DOWNLOAD_PROMPT=1 PYTHONUNBUFFERED=1  # caches go under ~; unbuffered: condor_tail shows evals live
 demos=${DEMOS:-ours} ctrl=${CTRL:-pd_joint_pos}
-task=${TASK:-StackCube-v1}  # TASK (official demos only, e.g. PickCube-v1); SFX: name suffix, e.g. _stock (dp_check.sub)
+task=${TASK:-StackCube-v1}
 exp=dp_${demos}${SFX:-}_${ctrl}_R${n}_s${seed}
 cpus=${OMP_NUM_THREADS:-$(nproc)}  # HTCondor sets OMP_NUM_THREADS = request_cpus
 mkdir -p demos out
@@ -26,7 +28,7 @@ if [ "$demos" = official ]; then
 d['env_info']['env_kwargs']['render_backend'] = 'sapien_cpu'; json.dump(d, open('demos/real.json', 'w'))"
 else  # ours / canon: one file in seed order (policy_real 30000-30049 has 49 demos, so N = 50 reaches 30050)
     split=policy_$([ "$demos" = canon ] && echo canon || echo real)
-    tar -xf "StackCube-v1_raw_$split.tar" -C demos
+    tar -xf "${task}_raw_$split.tar" -C demos
     python -c "import glob; from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
 m('demos/real.h5', sorted(glob.glob('demos/${split}_*.h5')))"
 fi
@@ -79,7 +81,7 @@ open("train_rgbd.py", "w").write(s)
 EOF
 python train_rgbd.py --env-id "$task" --demo-path "demos/real.rgb.$ctrl.physx_cpu.h5" \
     --control-mode "$ctrl" --sim-backend physx_cpu --obs-mode rgb --num-demos "$n" --seed "$seed" \
-    --total-iters "$iters" --max-episode-steps 400 --no-capture-video --exp-name "$exp" "$@"
+    --total-iters "$iters" --max-episode-steps "${MAXSTEPS:-400}" --no-capture-video --exp-name "$exp" "$@"
 
 kill %1 || true
 mv runs out/
