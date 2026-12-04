@@ -1,7 +1,7 @@
 # A5: Diffusion Policy baseline R-N on PickCube (CLAUDE.md §10.3, changed 2026-12-04), one GPU job per line of
 # chtc/dp_train.txt: canonical planner demos (dp_inputs/PickCube-v1_raw_policy_canon.tar = flat h5/json of the
 # chtc/gen_canon_pick.txt shards), pd_ee_delta_pos, 30k iterations (ManiSkill's PickCube rgb recipe), 100-episode
-# evaluations every 5k (7 incl. iteration 0), 200-step episodes (≈ 2x the 87-step mean demo).
+# evaluations every 5k (7 incl. iteration 0), 200-step episodes (≈ 2x the 95-step mean demo).
 # On the submit node, in a clone of the repo:  mkdir -p dp_runs logs && condor_submit chtc/dp_train.sub
 # GPU lines as in chtc/gpu_check.sub (no Blackwell). train_rgbd.py cannot resume, so no +is_resumable.
 universe                = container

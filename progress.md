@@ -331,6 +331,13 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
     unpublished run. Open PR #1083 (2025-05, unverified, maintainer asked if it was tested) shifts DP's action window
     by obs_horizon − 1; the current indexing is consistent with `get_action`, so that PR would misalign it.
 
+* **PickCube R-N curve (main A5 baseline, 2026-12-04):** canonical PickCube demos (`chtc/gen_canon_pick.txt`, seeds
+  30000–30199, cluster 9252268: 199/200 saved, 71–124 steps, mean 95; ~2 min per shard) packed flat as
+  `dp_inputs/PickCube-v1_raw_policy_canon.tar`; `chtc/dp_train.sub` = N ∈ {10, 25, 50, 100} × seeds 1–3,
+  `pd_ee_delta_pos`, 30k iterations (ManiSkill's PickCube recipe), 100-episode evals every 5k, 200-step episodes
+  (`MAXSTEPS`, ≈ 2× mean demo). Outputs `dp_runs/dp_canon_pick_pd_ee_delta_pos_R<N>_s<seed>.tar`. Submitted
+  2026-12-04 as cluster 9252311 (12 jobs).
+
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
 
