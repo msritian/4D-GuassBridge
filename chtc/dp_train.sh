@@ -11,7 +11,8 @@ n=$1 seed=$2 iters=$3
 shift 3
 export HOME=$PWD MS_SKIP_ASSET_DOWNLOAD_PROMPT=1 PYTHONUNBUFFERED=1  # caches go under ~; unbuffered: condor_tail shows evals live
 demos=${DEMOS:-ours} ctrl=${CTRL:-pd_joint_pos}
-exp=dp_${demos}${PATCH:+_$PATCH}_${ctrl}_R${n}_s${seed}
+task=${TASK:-StackCube-v1}  # TASK (official demos only, e.g. PickCube-v1); SFX: name suffix, e.g. _stock (dp_check.sub)
+exp=dp_${demos}${SFX:-}_${ctrl}_R${n}_s${seed}
 cpus=${OMP_NUM_THREADS:-$(nproc)}  # HTCondor sets OMP_NUM_THREADS = request_cpus
 mkdir -p demos out
 nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv -l 60 > out/gpu_mem.csv &
@@ -19,9 +20,9 @@ nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv -l 60 > out/gp
 # 1. Demos -> demos/real.h5 (state only), then replay to rgb in $ctrl. Replay takes env_kwargs from the demo JSON, and
 #    render_backend="sapien_cpu" there makes it use NVIDIA Vulkan where the node mounts it, lavapipe otherwise.
 if [ "$demos" = official ]; then
-    python -m mani_skill.utils.download_demo StackCube-v1 --output_dir dl
-    cp dl/StackCube-v1/motionplanning/trajectory.h5 demos/real.h5
-    python -c "import json; p = 'dl/StackCube-v1/motionplanning/trajectory.json'; d = json.load(open(p)); \
+    python -m mani_skill.utils.download_demo "$task" --output_dir dl
+    cp "dl/$task/motionplanning/trajectory.h5" demos/real.h5
+    python -c "import json; p = 'dl/$task/motionplanning/trajectory.json'; d = json.load(open(p)); \
 d['env_info']['env_kwargs']['render_backend'] = 'sapien_cpu'; json.dump(d, open('demos/real.json', 'w'))"
 else  # ours / canon: one file in seed order (policy_real 30000-30049 has 49 demos, so N = 50 reaches 30050)
     split=policy_$([ "$demos" = canon ] && echo canon || echo real)
@@ -76,7 +77,7 @@ for old, new in patches[:1] if os.environ.get("PATCH") == "stock" else patches:
     s = s.replace(old, new)
 open("train_rgbd.py", "w").write(s)
 EOF
-python train_rgbd.py --env-id StackCube-v1 --demo-path "demos/real.rgb.$ctrl.physx_cpu.h5" \
+python train_rgbd.py --env-id "$task" --demo-path "demos/real.rgb.$ctrl.physx_cpu.h5" \
     --control-mode "$ctrl" --sim-backend physx_cpu --obs-mode rgb --num-demos "$n" --seed "$seed" \
     --total-iters "$iters" --max-episode-steps 400 --no-capture-video --exp-name "$exp" "$@"
 
