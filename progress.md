@@ -307,6 +307,12 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
     grasps in 3/8, lifts once, never places. Gap to the paper's 0.61 is outside the training code (env version,
     rendering, eval protocol). PickCube check (official demos, ManiSkill recipe N=100 30k, paper 0.76): cluster
     9239201, `condor_submit chtc/dp_check.sub task=PickCube-v1 patch=stock sfx=_pick`.
+  * **PickCube (9239201): 0, 8, 60, 76, 84, 86, 86%** `success_once` at 0–30k (`success_at_end` up to 58%) vs the
+    paper's 0.76 → our pipeline (sapien_cpu rendering, eval, conversion) reproduces ManiSkill's published PickCube
+    result. StackCube at N=100 stays ≤ 12% in 4 runs (official ×2, canon, unpatched) vs the paper's 0.61, so the
+    StackCube gap is task-specific (we cannot reproduce that number), not a pipeline bug.
+  * Implication for §10.3: StackCube DP rgb at N ≤ 100 gives no usable baseline. PickCube does (86% at N=100), so
+    a PickCube R-N curve (N = 10…100, canonical demos) has room for generated data to help. Team decision.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
