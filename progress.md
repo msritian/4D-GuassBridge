@@ -322,6 +322,14 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
     that command (wandb.ai/stonet2000/ManiSkill, run `oj2viw5q`, StackCube rgb 100 demos, 2025-02-23): `success_once`
     0 until 15k, then 1–8%, **peak 8%, final 6%** — the same as our 8–12%. Their PickCube rgb run (`2j97yoou`): 81%
     (ours 86%). Only one seed exists for each. **Decision (Aditya, 2026-12-04): A5/A7 downstream task = PickCube-v1.**
+  * Is the 0.61 code anywhere? No. The IL tables first appear in the paper's v2 (2025-05-30; v1 of 2024-10 has none),
+    after the released RGB DP (PR #876, 2025-02-22). The only other RGB DP code ever in the repo is its precursor
+    (arnavg115's PR #643, merged into branch `dp-cleanup`, commit 109f50d), which defaulted to RGB+depth. W&B
+    (`stonet2000`: projects ManiSkill, RLScaling, PPO-ManiSkill-GPU-SpeedRun, reverse-forward-rl-ms3) has only the 8%
+    StackCube rgb run. The paper's other cells do match public runs (DP state StackCube 100: 0.90, 990: 0.99; ACT rgb
+    StackCube 990: 0.80, PickCube 1000: 0.98; DP rgb PickCube 0.82 vs 0.76), so the StackCube rgb 0.61 comes from an
+    unpublished run. Open PR #1083 (2025-05, unverified, maintainer asked if it was tested) shifts DP's action window
+    by obs_horizon − 1; the current indexing is consistent with `get_action`, so that PR would misalign it.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
