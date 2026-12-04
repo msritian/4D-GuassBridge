@@ -287,7 +287,7 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
   * canon N=50 30k (9162686.0): 0, 0, 0, **2% at 15k**, then 0 → same as E3 (ours) and E2 (official) at this
     budget. Consistent demos alone don't fix N=50 × 30k; the limit is demos × iterations for every source.
   * canon N=100 100k (9162686.1, = ManiSkill's own StackCube rgb recipe in `baselines.sh` except max steps 400 vs
-    200): 0 to 15k, then 2–8% (`success_once`, peak **8% at 55k**; mean 3.6% over 15k–100k; 0% at 100k). Learns
+    200): 0 to 15k, then 2–8% (`success_once`, peak **8% at 55k**; mean 3.7% over 15k–100k; 0% at 100k). Learns
     a little but plateaus far below a usable baseline. Official N=100 100k (9162686.2) started 22:10.
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
