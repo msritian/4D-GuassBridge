@@ -276,6 +276,14 @@ restarted from 0: DP cannot resume). Second patch (scaling by training-data min/
   noise floor (2% = 1 of 50 episodes), so all four cells are under-trained: E2 vs E3 does not yet separate
   official from ours. Next: ee-delta, more demos/iterations, and a canonical-knob demo set to test diversity.
 * Outputs in `data/a5/` (not in git): E1, E2, E3 and diag tars with checkpoints, fixed-run tar.
+* Canonical policy demos (fix for the diversity problem): `gen_demos.py --canonical` = fixed knobs
+  `planner_gen.CANONICAL` (grasp yaw k=0 with fallback, reach 5 cm, lift 10 cm, no via/pre-place, speed 0.9, screw
+  only), split `policy_canon` (`chtc/gen_canon.txt`, seeds 30000–30199, cluster 9162668, ~2 min per shard):
+  **193/200** saved, 82–134 steps (median 106; official ≈ 100), joint-7 range −1.79…0.50 rad (ours −3.1…2.8,
+  official −1.15…−0.30). DP input = `dp_inputs/StackCube-v1_raw_policy_canon.tar` on the submit node (flat
+  h5/json/knobs of the 4 shards; copy in `data/a5/canon/`), `DEMOS=canon` in `dp_train.sh`.
+* Next check (cluster 9162686, `pd_ee_delta_pos`, evals every 5k, 50 episodes): canon N=50 30k (vs E3),
+  canon N=100 100k, official N=100 100k (reference ceiling at that budget).
 
 Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
 the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.

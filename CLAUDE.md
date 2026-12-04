@@ -321,9 +321,14 @@ Diffusion Policy baseline (`examples/baselines/diffusion_policy/`, clone ManiSki
 * **v3.0.1's `train_rgbd.py` does not run `pd_joint_pos` as shipped (found in A5, 2026-12-03):** the dataset raises
   `NotImplementedError` for non-delta control modes, and the agent asserts the action space is [−1, 1] (DDPM clips
   samples there; our arm targets are radians). `chtc/dp_train.sh` runs a patched copy: pad after a trajectory with
-  its last action, map actions to [−1, 1] by the action-space bounds (joint limits) for the loss and back in
+  its last action, map actions to [−1, 1] by the training data's min/max (+5% margin) for the loss and back in
   `get_action`, and eval envs with `render_backend="sapien_cpu"`. Its `evaluate()` needs **gymnasium 0.29.x**
   (reads `info["final_info"]`, gone in 1.x): pinned in image `0.3`. It cannot resume from a checkpoint.
+* **Use `pd_ee_delta_pos` for DP (A5 control runs, 2026-12-03):** with 50 demos × 30k iterations, `pd_joint_pos`
+  never stacked (ManiSkill's own demos or ours); `pd_ee_delta_pos` did (ManiSkill's StackCube rgb setting).
+  `dp_train.sh` converts demos with `replay_trajectory --use-first-env-state -c pd_ee_delta_pos`. Varied demos
+  (4 grasp yaws, random heights/speeds) are hard for DP at small N: policy demos use fixed planner knobs
+  (`gen_demos.py --canonical`, split `policy_canon`).
 * Loader reads h5 `obs` and `actions`, reorders `obs` keys to the env observation space, so **the h5 must contain
   `obs/agent/{qpos,qvel}`, `obs/extra/<task keys>`, `obs/sensor_data/<cam>/rgb`, `obs/sensor_param/<cam>/{extrinsic_cv,
   cam2world_gl,intrinsic_cv}`** for every camera in the env. State = concat(agent values, extra values);
