@@ -19,7 +19,8 @@ Status: todo · in progress · done · blocked
 | A2 Extraction to Episodes | Aditya | done (2026-11-12) | `src/gaussbridge/sim/extract.py`, `scripts/extract_episodes.py`, `tests/test_extract.py` | 24/24 dev demos: one grasp interval, finger 18.3 mm; see A2 below |
 | A3 Physics replay [A2] | Aditya | done (2026-11-13) | `src/gaussbridge/sim/replay.py`, `scripts/replay_episodes.py` | 40/40 succeed after round trip, end error ≤ 5.6 mm (bound 1 cm); see A3 below |
 | A4 Full datasets | Aditya | done (2026-11-21) | release `data-a4-v1`, `data_stats/*.json`, `scripts/dataset_stats.py` | 24,096 episodes, all splits within 1% of plan, replay 20/20 per task; see A4 below |
-| A5–A7 | Aditya | todo | — | |
+| A5 DP baseline [S0.3] | Aditya | in progress (2026-12-03) | `chtc/dp_train.{sh,sub}`, `chtc/dp_train.txt`, `chtc/dp_smoke.txt`, image `bejuzb0/gaussbridge:0.3` | DP v3.0.1 needs 3 patches + gymnasium 0.29.1 for `pd_joint_pos`; local smoke passes; see A5 below |
+| A6–A7 | Aditya | todo | — | |
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
@@ -216,6 +217,141 @@ for a GPU.
 * **Lavapipe cost:** ≈ 0.11 s per StackCube step (2 cameras, 128²) vs ≈ 3.5 ms with NVIDIA Vulkan. For A5 the
   Diffusion Policy training loop needs no rendering, but its periodic evaluation (100 episodes × ≤ 400 steps) would
   take ≈ 1 h each with lavapipe: evaluate less often during training, full evaluation at the end (or on CPU jobs).
+
+## A5 — Diffusion Policy baseline (in progress, 2026-12-03)
+
+**Job** (`chtc/dp_train.sub`, one GPU job per line of `chtc/dp_train.txt`: N ∈ {10, 25, 50} × seeds {1, 2, 3},
+100k iterations): download `StackCube-v1_raw_policy_real.tar` from release `data-a4-v1` (HTCondor https input) → merge
+the two shards in seed order → `replay_trajectory --use-env-states -o rgb --count N` (the demo JSON's
+`render_backend="sapien_cpu"` carries over) → patched `train_rgbd.py` → `dp_runs/dp_R<N>_s<seed>.tar` (TensorBoard,
+best checkpoints, `gpu_mem.csv` sampled every 60 s). The outlier `30076_00` (1,802 steps) is never used: seeds
+30000–30049 hold 49 demos, so N = 50 stops at 30050.
+
+**ManiSkill v3.0.1's DP does not train `pd_joint_pos` as shipped** (CLAUDE.md §5 assumed it did). `dp_train.sh` patches
+a copy of `train_rgbd.py` (each replacement asserted to match exactly once):
+* dataset: `NotImplementedError` for non-delta control modes → pad after a trajectory with its last action (absolute
+  targets: arm and gripper hold still; the code's own NOTE suggests this);
+* agent: asserts action space = [−1, 1] because DDPM clips samples there; our arm targets are radians → actions mapped
+  to [−1, 1] by the action-space bounds (= joint limits; gripper already [−1, 1]) in `compute_loss`, mapped back in
+  `get_action`;
+* eval envs: `render_backend="sapien_cpu"` (S0.3).
+* `evaluate()` reads the vector env's `info["final_info"]`, which gymnasium 1.x removed (`KeyError` with 1.4.0) →
+  image **`0.3`** pins `gymnasium==0.29.1` (ManiSkill 3.0.1's minimum; no pip conflicts).
+
+**Local smoke** (image 0.2 + gymnasium 0.29.1, M3 Mac, x86 emulation, CPU): 2 demos replayed 2/2, 20 iterations,
+3 evaluations of 2 episodes, output tar written.
+
+**CHTC smoke** (job 9159641, image 0.3, `chtc/dp_smoke.txt`: N = 10, 2k iterations; gpu4006 L40S, no NVIDIA Vulkan
+→ lavapipe): replay 10/10 in ≈ 2 min; training ≈ 21 it/s (loss 0.038 at 2k); one 100-episode evaluation (400 steps,
+10 envs on 12 CPUs) = **11.5 min**, success 0 at iteration 0 as expected; GPU memory 5.9 GB, host memory 13 GB
+(request lowered to 24 GB). No final evaluation at 2k because DP only evaluates when `total_iters % eval_freq == 0`.
+Estimate per full run: 100k iterations ≈ 80 min + 11 evaluations ≈ 2.1 h ≈ 3.5–4 h (< 12 h limit).
+
+**First batch (cluster 9160017, joint-limit action scaling): every evaluation 0%** (`success_once` 0 in all of them;
+N=10 seed 2 ran the full 100k: 11 × 0). Cancelled 13:50–14:20 (job .3 had also been evicted once, code 1013, and
+restarted from 0: DP cannot resume). Second patch (scaling by training-data min/max, commit 79f822f), job 9160478
+(ours, N=50, 100k): also 11 × 0.
+
+**Why (2026-12-03 afternoon): pipeline is correct, the policies don't learn the whole task.**
+* Code checks: eval env obs == demo obs at the demo seed (state and rgb difference 0.0); demo actions solve the task
+  in the eval env; EMA weights copied before each eval; action-chunk indexing, padding, frame stacking as in training.
+* Probe of saved checkpoints (`--save-freq`; open loop = predict on training frames, closed loop = one episode from
+  that demo's seed, CPU in Docker):
+| Checkpoint (20k iters, N=50) | open-loop error | closed loop |
+|---|---|---|
+| official ManiSkill demos, `pd_joint_pos` (E1, job 9161786.0) | 0.002–0.005 rad | grasps cube A at step 48, lifts 8–12 cm, carries it around, drops and re-grasps; never places on B |
+| ours, `pd_joint_pos` (diag, job 9161048) | 0.002–0.010 rad | gets within 3–5 cm of cube A, never grasps; pushes it ~15 cm; gripper command oscillates |
+* Ours vs official: joint-7 (wrist) range over the 50 training demos is −3.1…2.8 rad (4 grasp yaws, `grasp_yaw_k`)
+  vs −1.15…−0.30 rad; our demos are also slower (median 172 vs ~100 steps) with random heights/via points/speeds.
+  So each grasp mode has ~12 demos: the policy averages between modes near the cube.
+* Diag eval videos (`data/a5/diag/…/videos/`, 10 per eval): the arm goes to the cubes and hovers over them.
+* Control runs (cluster 9161786, `chtc/dp_check.sub`: N=50, seed 1, 30k iterations, 50-episode evals every 5k):
+| | `pd_joint_pos` | `pd_ee_delta_pos` |
+|---|---|---|
+| official demos | E1: 0 at every eval (grasps, doesn't place) | E2: 0 until 20k; **4% at 25k** (2% at end), 2% at 30k |
+| ours | diag (N=50 s4): 0 (doesn't grasp); 9160478 (100k): 0 | E3: 0, 0, **2% at 10k and 15k**, then 0 at 20k–30k |
+  E2 = ManiSkill's own StackCube rgb setting: the pipeline can produce stacking policies, but 50 demos × 30k
+  iterations is barely past the start of learning; ee-delta learned placing before joint control did.
+  Verdict: only `pd_ee_delta_pos` ever stacks (both demo sources); joint control never does. Every rate is at the
+  noise floor (2% = 1 of 50 episodes), so all four cells are under-trained: E2 vs E3 does not yet separate
+  official from ours. Next: ee-delta, more demos/iterations, and a canonical-knob demo set to test diversity.
+* Outputs in `data/a5/` (not in git): E1, E2, E3 and diag tars with checkpoints, fixed-run tar.
+* Canonical policy demos (fix for the diversity problem): `gen_demos.py --canonical` = fixed knobs
+  `planner_gen.CANONICAL` (grasp yaw k=0 with fallback, reach 5 cm, lift 10 cm, no via/pre-place, speed 0.9, screw
+  only), split `policy_canon` (`chtc/gen_canon.txt`, seeds 30000–30199, cluster 9162668, ~2 min per shard):
+  **193/200** saved, 82–134 steps (median 106; official ≈ 100), joint-7 range −1.79…0.50 rad (ours −3.1…2.8,
+  official −1.15…−0.30). DP input = `dp_inputs/StackCube-v1_raw_policy_canon.tar` on the submit node (flat
+  h5/json/knobs of the 4 shards; copy in `data/a5/canon/`), `DEMOS=canon` in `dp_train.sh`.
+* Next check (cluster 9162686, `pd_ee_delta_pos`, evals every 5k, 50 episodes): canon N=50 30k (vs E3),
+  canon N=100 100k, official N=100 100k (reference ceiling at that budget).
+  * canon N=50 30k (9162686.0): 0, 0, 0, **2% at 15k**, then 0 → same as E3 (ours) and E2 (official) at this
+    budget. Consistent demos alone don't fix N=50 × 30k; the limit is demos × iterations for every source.
+  * canon N=100 100k (9162686.1, = ManiSkill's own StackCube rgb recipe in `baselines.sh` except max steps 400 vs
+    200): 0 to 15k, then 2–8% (`success_once`, peak **8% at 55k**; mean 3.7% over 15k–100k; 0% at 100k). Learns
+    a little but plateaus far below a usable baseline.
+  * official N=100 100k (9162686.2): 0 to 5k, then 0–12% (peak **12% at 75k**, mean 4.8% over 15k–100k, 8% at
+    100k). Pooled over the 18 evals from 15k (900 episodes): official 43 vs canon 33 successes — within noise.
+  * **Conclusion:** at N=100, ManiSkill's own StackCube rgb recipe reaches only ~5% here, and our canonical demos
+    match it. The ceiling is DP rgb × StackCube × 100 demos, not our demos. The planned R-N with N ∈ {10,25,50}
+    would be ~0% for every arm → §10.3 needs more demos (curve over N), PickCube as primary, and/or more eval
+    episodes. Still to rule out: our train_rgbd patches (an unpatched official run) and ManiSkill's reported number.
+  * **ManiSkill3 paper (arXiv 2410.00425, Table III, checked in the PDF):** DP, RGB, StackCube-v1, 100 motion-planning
+    demos = **0.61** best success during training (1000 demos 0.81; PickCube 100 demos 0.76; state obs: StackCube
+    100 demos 0.90). Training iterations, eval episodes and control mode are not stated there; `baselines.sh` uses
+    `pd_ee_delta_pos`, 100k iterations, max steps 200. Our best is 0.12 → a real gap in our setup.
+  * Unpatched check (cluster 9213358, `condor_submit chtc/dp_check.sub patch=stock sfx=_stock`): official N=100,
+    100k, ManiSkill's `train_rgbd.py` with only the render-backend patch (`PATCH=stock` in `dp_train.sh`). Result: peak
+    10%, mean 4.6% over 15k–100k (patched: 12%, 4.8%) → **our patches are not the cause.** Also checked: ManiSkill's
+    `main` DP code is identical to v3.0.1 (`train_rgbd.py` and `diffusion_policy/*`); training frames from both
+    cameras look correct (lavapipe); the best patched checkpoint mostly hovers 3–10 cm from cube A (5/8 episodes),
+    grasps in 3/8, lifts once, never places. Gap to the paper's 0.61 is outside the training code (env version,
+    rendering, eval protocol). PickCube check (official demos, ManiSkill recipe N=100 30k, paper 0.76): cluster
+    9239201, `condor_submit chtc/dp_check.sub task=PickCube-v1 patch=stock sfx=_pick`.
+  * **PickCube (9239201): 0, 8, 60, 76, 84, 86, 86%** `success_once` at 0–30k (`success_at_end` up to 58%) vs the
+    paper's 0.76 → our pipeline (sapien_cpu rendering, eval, conversion) reproduces ManiSkill's published PickCube
+    result. StackCube at N=100 stays ≤ 12% in 4 runs (official ×2, canon, unpatched) vs the paper's 0.61, so the
+    StackCube gap is task-specific (we cannot reproduce that number), not a pipeline bug.
+  * Implication for §10.3: StackCube DP rgb at N ≤ 100 gives no usable baseline. PickCube does (86% at N=100), so
+    a PickCube R-N curve (N = 10…100, canonical demos) has room for generated data to help. Team decision.
+  * **Paper vs public code (2026-12-04): no setup difference; the paper's 0.61 is not what ManiSkill's own code gets.**
+    The paper's appendix gives no DP settings beyond "motion planning demos, best success during training".
+    `train_rgbd.py`, `baselines.sh` (StackCube rgb: `pd_ee_delta_pos`, 100k iters, max steps 200, `physx_cpu`) and
+    `scripts/data_generation/replay_for_il_baselines.sh` (`--use-first-env-state -c pd_ee_delta_pos -o rgb`) are
+    unchanged since the RGB baseline was added (PR #876, 2025-02-22) and match ours; StackCube env, `panda_wristcam`
+    and the table scene have no behavioural changes since 2024-08. ManiSkill's public W&B benchmark run of exactly
+    that command (wandb.ai/stonet2000/ManiSkill, run `oj2viw5q`, StackCube rgb 100 demos, 2025-02-23): `success_once`
+    0 until 15k, then 1–8%, **peak 8%, final 6%** — the same as our 8–12%. Their PickCube rgb run (`2j97yoou`): 81%
+    (ours 86%). Only one seed exists for each. **Decision (Aditya, 2026-12-04): A5/A7 downstream task = PickCube-v1.**
+  * Is the 0.61 code anywhere? No. The IL tables first appear in the paper's v2 (2025-05-30; v1 of 2024-10 has none),
+    after the released RGB DP (PR #876, 2025-02-22). The only other RGB DP code ever in the repo is its precursor
+    (arnavg115's PR #643, merged into branch `dp-cleanup`, commit 109f50d), which defaulted to RGB+depth. W&B
+    (`stonet2000`: projects ManiSkill, RLScaling, PPO-ManiSkill-GPU-SpeedRun, reverse-forward-rl-ms3) has only the 8%
+    StackCube rgb run. The paper's other cells do match public runs (DP state StackCube 100: 0.90, 990: 0.99; ACT rgb
+    StackCube 990: 0.80, PickCube 1000: 0.98; DP rgb PickCube 0.82 vs 0.76), so the StackCube rgb 0.61 comes from an
+    unpublished run. Open PR #1083 (2025-05, unverified, maintainer asked if it was tested) shifts DP's action window
+    by obs_horizon − 1; the current indexing is consistent with `get_action`, so that PR would misalign it.
+
+* **PickCube R-N curve (main A5 baseline, 2026-12-04):** canonical PickCube demos (`chtc/gen_canon_pick.txt`, seeds
+  30000–30199, cluster 9252268: 199/200 saved, 71–124 steps, mean 95; ~2 min per shard) packed flat as
+  `dp_inputs/PickCube-v1_raw_policy_canon.tar`; `chtc/dp_train.sub` = N ∈ {10, 25, 50, 100} × seeds 1–3,
+  `pd_ee_delta_pos`, 30k iterations (ManiSkill's PickCube recipe), 100-episode evals every 5k, 200-step episodes
+  (`MAXSTEPS`, ≈ 2× mean demo). Outputs `dp_runs/dp_canon_pick_pd_ee_delta_pos_R<N>_s<seed>.tar`. Submitted
+  2026-12-04 as cluster 9252311 (12 jobs, ~35 min each on a GPU; all exit 0). Copies in `data/a5/pick/`.
+  **Result — PickCube R-N baseline (`success_once`, 100 episodes per eval, evals at 0, 5k, …, 30k):**
+
+  | N | peak per seed (s1, s2, s3) | mean ± std of peak | at 30k (mean) | `success_at_end` peak (mean) |
+  |---|---|---|---|---|
+  | 10 | 1, 3, 1% | 1.7 ± 1.2% | 1.0% | 0.7% |
+  | 25 | 5, 5, 4% | 4.7 ± 0.6% | 1.0% | 2.7% |
+  | 50 | 45, 54, 22% | 40.3 ± 16.5% | 37.7% | 20.0% |
+  | 100 | 81, 84, 74% | 79.7 ± 5.1% | 75.3% | 56.0% |
+
+  N=100 matches ManiSkill's own demos (paper 0.76, their W&B run 0.82, our official-demo check 0.86), so the
+  canonical planner demos are as learnable as ManiSkill's. The curve jumps between N=25 (≈5%) and N=100 (≈80%):
+  R-10 / R-25 leave a wide margin for generated demos to show a gain in A7; N=50 has a large seed spread (22–54%).
+
+Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
+the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
 
 ## A4 — full datasets
 
