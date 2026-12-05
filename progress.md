@@ -24,7 +24,7 @@ Status: todo · in progress · done · blocked
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
 | B4 Articulated reconstruction | Amogh | in progress (2026-12-05): models + acceptance done (PR #11); floater fix running on CHTC | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | base 30.8 / 31.8 dB, rings 28.3 / 28.6 dB, labels ≥ 99.2%; see B4 below |
-| B5 Renderer for trajectories | Amogh | in progress (2026-12-05) | — | PickCube base_camera first (downstream task, CLAUDE.md §10.3) |
+| B5 Renderer for trajectories | Amogh | in progress (2026-12-05): renderer + eval done; 20-episode CHTC eval waits for the B4 floater runs | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 2-episode smoke, pre-fix assets: PickCube base 29.4 dB / LPIPS 0.040; StackCube base 28.2, hand 25.5 dB; see B5 below |
 | B6–B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
@@ -440,6 +440,36 @@ and nothing removes it — gsplat 1.5.3's opacity reset never fires (CLAUDE.md �
   both variants.
 * Hand-camera rerun (more policy-camera configurations) dropped for now: the downstream task is PickCube
   (base_camera only, CLAUDE.md §10.3).
+
+## B5 — renderer for trajectories
+
+**Use** (any Episode: planner demo or generated motion; no ManiSkill needed):
+```python
+from gaussbridge.gs.render import load_scene, render_episode
+splats = PartSplats.load("<assets>/scene.splats.pt", "cuda"); env = EnvMap.load("<assets>/background.pt", "cuda")
+out = render_episode(splats, load_scene("<assets>/scene.json"), Episode.load(f), env)  # {cam: {"rgb": u8 [T,H,W,3]}}
+```
+* `scene.json` (next to every asset; `train_recon.py` writes it from the captures via `recon.scene_info`): static
+  background part poses (table, ground) and the policy cameras (`base_camera` = fixed viewmat + K; `hand_camera` =
+  K only, pose from `PandaFK.hand_camera_viewmat`). Copies for the current assets in `artifacts/assets/<task>/`.
+* Per step: robot links from FK(robot_qpos, base_pose), objects from obj_pose, background static (`episode_part_T`
+  [T,P,4,4]); optional `depth=True` (expected z, m) and `labels=True` (part index, −1 none). ~50 ms per 128² frame
+  with 1.3M Gaussians on the RTX 4060 laptop (lit colours recomputed per frame).
+* Ground truth: `sim.capture.sim_render_episode(env, ep)` sets each state (qpos + object poses, no physics step) after
+  `env.reset(seed)` and renders the task's own policy cameras (`make_policy_env`, obs rgb, `sapien_cpu`).
+* `scripts/eval_render.py` (acceptance + CLAUDE.md §10.2): ref 0 of the first 20 test seeds, PSNR / SSIM / LPIPS (alex)
+  per frame, mean ± std over episodes, side-by-side videos (ManiSkill | ours | 4×|diff|). CHTC: `chtc/eval_render.sub`
+  (needs `recon_runs/<task>_<name>.tar` from `chtc/recon.sub`; episodes come from release `data-a4-v1` by https;
+  LPIPS installed in the job with `--no-deps`).
+
+**Smoke (2 test episodes each, pre-fix B4 assets, laptop):**
+| Task | Camera | PSNR | SSIM | LPIPS |
+|---|---|---|---|---|
+| PickCube-v1 | base_camera | 29.4 dB | 0.934 | 0.040 |
+| StackCube-v1 | base_camera | 28.2 dB | 0.920 | 0.050 |
+| StackCube-v1 | hand_camera | 25.5 dB | 0.787 | 0.068 |
+Real trajectories are ~2 dB below the held-out configurations (31.8 / 30.8 dB): visible errors are the table floaters
+(red and yellow specks, fixed in the B4 rerun) and ground grid lines the EnvMap blurs.
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 

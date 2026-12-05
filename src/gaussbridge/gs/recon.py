@@ -107,6 +107,34 @@ def is_policy_camera(cap, uid):
     return uid.split("_")[0] not in ring_names(cap)
 
 
+def scene_info(cap):
+    """What the trajectory renderer (B5, `gs.render.load_scene`) needs besides the Gaussians, from B2 captures:
+    background part poses (fixed: identical in every configuration) and the policy cameras: a fixed camera keeps its
+    viewmat; a robot-mounted one (StackCube's hand_camera) keeps only K and size, its pose comes from FK."""
+    names, kinds, part_T = cap["part_names"], cap["part_kinds"], cap["part_T"].float()
+    static = {}
+    for i, (name, kind) in enumerate(zip(names, kinds)):
+        if kind == "background":
+            if (part_T[:, i] - part_T[0, i]).abs().max() > 1e-6:
+                raise ValueError(f"background part {name!r} moves between configurations")
+            static[name] = part_T[0, i].tolist()
+    cameras = {}
+    for uid, cam in cap["cameras"].items():
+        if not is_policy_camera(cap, uid):
+            continue
+        c = {"K": cam["K"].float().tolist(), "width": int(cam["rgb"].shape[2]), "height": int(cam["rgb"].shape[1])}
+        vm = cam["viewmat"].float()
+        if (vm - vm[0]).abs().max() < 1e-6:
+            c["viewmat"] = vm[0].tolist()
+        elif uid == "hand_camera":
+            c["mount"] = "hand_camera"  # sim.kinematics.PandaFK.hand_camera_viewmat
+        else:
+            raise ValueError(f"policy camera {uid!r} moves but is not the hand camera")
+        cameras[uid] = c
+    meta = cap.get("meta", {})
+    return {"task": meta.get("task"), "robot_uid": meta.get("robot_uid"), "static_part_T": static, "cameras": cameras}
+
+
 def prepare_views(cap, configs, device, ground_radius=2.5, ground_center=(-0.15, 0.0), cameras=None):
     """Valid views of the given configurations on `device`. Ground pixels farther than ground_radius (horizontal,
     from ground_center) are relabelled IGNORE: the EnvMap renders them, so they are background, not Gaussians.

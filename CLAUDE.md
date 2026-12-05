@@ -529,6 +529,10 @@ Outputs per frame and camera:
   projection; visibility = |projected depth − rendered depth| < 1 cm;
 * cameras: `base_camera` (fixed, from `sensor_param`), `hand_camera` = `viewmat(FK(qpos_t)[camera_link])` (§4),
   plus optional jittered/novel cameras for augmentation.
+**As built (B5, 2026-12-05):** `gs.render.render_episode(splats, load_scene(<assets>/scene.json), episode, env)` →
+`{cam: {"rgb" u8 [T,H,W,3], "depth", "label"}}`; `scene.json` (written by `train_recon.py`, `recon.scene_info`) holds
+the static background poses and the policy cameras, so rendering needs no ManiSkill. Ground truth for §10.2:
+`sim.capture.sim_render_episode`; evaluation `scripts/eval_render.py` / `chtc/eval_render.sub`.
 
 ### 7.4 Validation of the representation
 On held-out configurations and on planner trajectories (where ManiSkill can render ground truth via
