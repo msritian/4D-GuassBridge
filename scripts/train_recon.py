@@ -9,6 +9,7 @@ without the history) and <task>.recon.png (held-out policy + ring views: capture
 import argparse
 import dataclasses
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -87,7 +88,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     res = Path(args.results)
     res.mkdir(parents=True, exist_ok=True)
-    git = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
+    git = os.environ.get("GIT_COMMIT") or subprocess.run(  # CHTC jobs run from a git archive: chtc/run.sh sets it
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
 
     splats, env, info = reconstruct(cap, cfg, args.device, log=lambda m: print(m, flush=True))  # live logs on CHTC
     heldout = [r for r, s in enumerate(cap["split"]) if s == "heldout"]

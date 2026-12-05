@@ -23,8 +23,9 @@ Status: todo · in progress · done · blocked
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
-| B4 Articulated reconstruction | Amogh | in progress (2026-11-12) | — | |
-| B5–B8 | Amogh | todo | — | |
+| B4 Articulated reconstruction | Amogh | in progress (2026-12-05): models + acceptance done (PR #11); floater fix running on CHTC | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | base 30.8 / 31.8 dB, rings 28.3 / 28.6 dB, labels ≥ 99.2%; see B4 below |
+| B5 Renderer for trajectories | Amogh | in progress (2026-12-05) | — | PickCube base_camera first (downstream task, CLAUDE.md §10.3) |
+| B6–B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
 | C3–C9 | Shivam | todo | — | |
@@ -420,6 +421,25 @@ held-out view: base_camera 25 px (StackCube) / 42 px (PickCube) over 2 views, ri
 but a red 4-px speck on the table looks like a distant cube to a policy (the real cube is ~8-10 px wide in base_camera).
 Likely cause: a Gaussian between some training camera and the cube gets coloured to match the cube pixels behind it,
 and nothing removes it — gsplat 1.5.3's opacity reset never fires (CLAUDE.md §7.2) and the label term is weak (0.05).
+
+**Floater fix (2026-12-05, branch `amogh/b4-floaters`).**
+* Metric: `recon.floater_mask` / `floater_px` in `evaluate` (also summed per camera group by `summarize`): capture sees
+  table/ground, the render puts something ≥ 1 cm in front with colour error > 0.15, and the pixel is > 2 px from any
+  robot/object pixel (excludes silhouette bleed). Current PickCube model, held-out configs: base_camera 18 px per view,
+  rings 0–73 px; all of it rendered as `table-workspace`, at identical pixels in both configs (world-fixed floaters:
+  a cube-red and a yellow speck in base_camera).
+* Fix: (1) `bounds_margin = 5 mm`: every Gaussian must stay inside its part's box of observed surface points (from
+  the init back-projection, canonical frame), checked every `refine_every` steps and at the end (`outside_bounds`,
+  `remove` = gsplat's op without the import). The table's top is at canonical z 0.921, so anything floating above it
+  is removed; ground Gaussians stay on the ground plane. (2) Own 3DGS opacity reset (`opacity_reset`, to 0.01 every
+  `reset_every` until `refine_stop`), since gsplat 1.5.3's never fires.
+* Pruning the *trained* model post hoc is not the test (it removes 32k Gaussians, −0.9 dB base, nothing refills the
+  holes). Retraining with both on CHTC: `chtc/recon.sub` × `chtc/recon.txt` = {PickCube, StackCube} × {prune only,
+  prune + reset}; the job re-captures the configurations (seed 0) on the node, so it needs only `chtc/code.tar`.
+  Laptop smoke (1,500 iters, reset every 600): runs; label/depth losses jump after a reset and recover slowly, hence
+  both variants.
+* Hand-camera rerun (more policy-camera configurations) dropped for now: the downstream task is PickCube
+  (base_camera only, CLAUDE.md §10.3).
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 

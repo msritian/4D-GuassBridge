@@ -465,6 +465,9 @@ for each sampled training view, pose all parts with that configuration's `part_T
   * 30k iterations, gsplat trainer learning rates, `DefaultStrategy` refine 500→15k every 100.
     **gsplat 1.5.3 never resets opacities:** `step % reset_every == 0 & step > 0` parses as a chained comparison
     ending in `0 > 0`, so `reset_every` only affects the "prune too big" rule.
+    **Floaters (2026-12-05):** `recon.py` therefore does its own reset (`opacity_reset`, to 0.01) and removes every
+    Gaussian whose centre leaves its part's box of observed surface points + `bounds_margin` (5 mm) (table Gaussians
+    floating above the table top). `evaluate` reports `floater_px` (`recon.floater_mask`).
 
 Uses:
 1. **Asset mode (sim, built once per task):** R = 8 configurations: robot = rest + U(±0.6) per arm joint (clipped
