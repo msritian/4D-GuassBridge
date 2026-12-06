@@ -623,6 +623,16 @@ Write a ManiSkill-format h5 (`traj_i` groups) + JSON, control mode `pd_joint_pos
   `reset_kwargs.seed`, `control_mode`, `elapsed_steps`.
 **Acceptance test:** DP's `load_demo_dataset` + `reorder_keys` load a mixed real+generated file without error and
 the state/rgb shapes equal those of a real demo replayed with `-o rgb`.
+**As built (A6, 2026-12-06, `export/maniskill_h5.py`, `scripts/export_dp.py`): `pd_ee_delta_pos`, not
+`pd_joint_pos`** (DP's control mode since A5). ManiSkill converts demos to ee-delta by re-simulating them, which would
+replace our renders with ManiSkill's, so the exporter computes the actions itself:
+`a_t = clip((p_tcp(t + 2.5) − p_tcp(t)) / 0.1 m, −1, 1)` in the root frame (FK, interpolated, clamped at the end)
++ gripper command. The controller aims at *measured* TCP + delta and the PD arm lags its target by ~1.5 steps, so
+labels must lead the motion: with a 1-step lead the arm moves ~2.6× slower than the demo and open-loop replay fails
+every time. Closed-loop replay (the way a policy acts) with lead 2.5 solves the task and tracks the demo within
+~1 mm (progress.md A6). Observations: `is_grasped` = attached rule, `goal_pos` and the fixed camera's `sensor_param`
+from `env.reset(seed)`, no `env_states`; fixed cameras only (PickCube). Mixing: ManiSkill's `merge_trajectories`
+in `chtc/dp_train.sh` (`GEN=…`), real demos first.
 To mix datasets, concatenate groups into one h5 (renumber `traj_i`, merge JSON) — DP takes one `--demo-path`.
 
 ---

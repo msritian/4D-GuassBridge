@@ -19,8 +19,9 @@ Status: todo · in progress · done · blocked
 | A2 Extraction to Episodes | Aditya | done (2026-11-12) | `src/gaussbridge/sim/extract.py`, `scripts/extract_episodes.py`, `tests/test_extract.py` | 24/24 dev demos: one grasp interval, finger 18.3 mm; see A2 below |
 | A3 Physics replay [A2] | Aditya | done (2026-11-13) | `src/gaussbridge/sim/replay.py`, `scripts/replay_episodes.py` | 40/40 succeed after round trip, end error ≤ 5.6 mm (bound 1 cm); see A3 below |
 | A4 Full datasets | Aditya | done (2026-11-21) | release `data-a4-v1`, `data_stats/*.json`, `scripts/dataset_stats.py` | 24,096 episodes, all splits within 1% of plan, replay 20/20 per task; see A4 below |
-| A5 DP baseline [S0.3] | Aditya | in progress (2026-12-03) | `chtc/dp_train.{sh,sub}`, `chtc/dp_train.txt`, `chtc/dp_smoke.txt`, image `bejuzb0/gaussbridge:0.3` | DP v3.0.1 needs 3 patches + gymnasium 0.29.1 for `pd_joint_pos`; local smoke passes; see A5 below |
-| A6–A7 | Aditya | todo | — | |
+| A5 DP baseline [S0.3] | Aditya | done (2026-12-05) | `chtc/dp_train.{sh,sub,txt}`, image `bejuzb0/gaussbridge:0.3` | PickCube, `pd_ee_delta_pos`, canonical demos: R-N = 2/5/40/80% at N = 10/25/50/100; see A5 below |
+| A6 DP exporter | Aditya | in progress (2026-12-06) | `export/maniskill_h5.py`, `scripts/export_dp.py`, `tests/test_export.py`, `chtc/dp_mix.{sub,txt}` | ee-delta labels lead the motion by 2.5 steps: 299/299 closed-loop replays succeed; validation runs submitted; see A6 below |
+| A7 | Aditya | todo | — | |
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
@@ -219,7 +220,41 @@ for a GPU.
   Diffusion Policy training loop needs no rendering, but its periodic evaluation (100 episodes × ≤ 400 steps) would
   take ≈ 1 h each with lavapipe: evaluate less often during training, full evaluation at the end (or on CPU jobs).
 
-## A5 — Diffusion Policy baseline (in progress, 2026-12-03)
+## A6 — DP exporter for generated demos (in progress, 2026-12-06)
+
+**What:** `scripts/export_dp.py` turns Episodes (planner demos now, motion-model samples later) into a DP demo file:
+`pd_ee_delta_pos` actions, observations in the env's own layout, rgb from our Gaussians (`--render gs`, B5's
+`render_episode`) or ManiSkill (`--render sim`, `sim_render_episode`). `chtc/dp_train.sh` exports inside the DP job
+(`GEN=<npz tar> GEN_M=M RENDER=…`) and merges the first N real demos + M exported ones (CLAUDE.md §9, as built).
+Branch `aditya/a6-export` starts from Amogh's unmerged `amogh/b4-floaters` (B5 renderer).
+
+**Labels must lead the motion.** The controller aims at *measured* TCP + action·0.1 m, and the PD arm lags its target
+by ~1.5 steps. The step-to-step TCP displacement (lead 1) is 2.6× smaller than ManiSkill's own converted labels, and
+replaying it open loop fails on every demo (arm too slow, gripper closes early). Open loop is the wrong test (errors
+add up without feedback); closed loop, the way a policy acts (each step aims at the demo's TCP `lead` steps ahead of
+where the arm is):
+
+| lead (steps) | 1 | 2 | 2.5 | 3 | 4 |
+|---|---|---|---|---|---|
+| success (20 canonical PickCube demos) | 20/20 | 20/20 | 20/20 | 20/20 | 20/20 |
+| mean TCP gap to the demo | 7.3 mm | 2.7 mm | **0.9 mm** | 2.3 mm | 6.8 mm |
+| mean \|action\| (ManiSkill's labels: 0.050) | 0.021 | 0.043 | — | 0.064 | 0.085 |
+
+Lead 2.5 (`maniskill_h5.LEAD`): **199/199** canonical demos (gap 0.9 mm, cube end error median 2.1 mm) and **100/100**
+varied A4 train demos (ref 0 of seeds 0–99; gap 0.5 mm). Format: every key, shape and dtype equals ManiSkill's
+converted PickCube file (minus `env_states`, which DP doesn't read); `tests/test_export.py` (CPU image) passes.
+
+**New demos:** 298/300 canonical PickCube demos at seeds 31000–31299 (local Docker, 70–121 steps, mean 95):
+`dp_inputs/PickCube-v1_episodes_policy_canon_new.tar` on the submit node (copy in `data/a6/`).
+**Local smoke** (image 0.3, CPU): R-10 + 10 exported → in-job export 10/10 replay successes, merge, DP loads the
+merged file and logs loss.
+
+**Validation runs** (`chtc/dp_mix.sub`, 30k iterations, 100-episode evals every 5k, seeds 1–3, N ∈ {10, 25}):
+R-N + P-100 sim (canonical planner, our export, ManiSkill images: is the exporter as good as ManiSkill's own
+conversion? expect ≈ R-100 = 80%) and R-N + V-100 sim (varied planner demos: does motion diversity hurt DP?).
+The gs arm (same motions, Gaussian images) waits for B4's post-floater PickCube assets.
+
+## A5 — Diffusion Policy baseline (done, 2026-12-05)
 
 **Job** (`chtc/dp_train.sub`, one GPU job per line of `chtc/dp_train.txt`: N ∈ {10, 25, 50} × seeds {1, 2, 3},
 100k iterations): download `StackCube-v1_raw_policy_real.tar` from release `data-a4-v1` (HTCondor https input) → merge

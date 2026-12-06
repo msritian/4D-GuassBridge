@@ -1,0 +1,28 @@
+# A6 validation (progress.md A6): R-N real canonical PickCube demos + M exported planner demos, one GPU job per line
+# of chtc/dp_mix.txt (n seed m gentar glob tag). Same training as dp_train.sub (30k iterations, 100-episode evals
+# every 5k). gentar: Episode npz tar, either dp_inputs/PickCube-v1_episodes_policy_canon_new.tar (canonical, seeds
+# 31000-31299) or release data-a4-v1's PickCube train split (varied knobs; glob '*_00.npz' = ref 0 of seeds 0-99).
+# On the submit node:  git archive -o chtc/code.tar HEAD && mkdir -p dp_runs logs && condor_submit chtc/dp_mix.sub
+# RENDER=sim (ManiSkill images). The gs arm (our Gaussians) adds RENDER=gs ASSETS=<tar> and the asset tar as input.
+universe                = container
+container_image         = docker://bejuzb0/gaussbridge:0.3
+executable              = chtc/dp_train.sh
+arguments               = $(n) $(seed) 30000 --eval-freq 5000 --num-eval-episodes 100
+environment             = "DEMOS=canon CTRL=pd_ee_delta_pos TASK=PickCube-v1 SFX=_pick_$(tag) MAXSTEPS=200 GEN=$Fnx(gentar) GEN_M=$(m) GEN_GLOB=$(glob) RENDER=sim"
+transfer_input_files    = dp_inputs/PickCube-v1_raw_policy_canon.tar, chtc/code.tar, $(gentar)
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = dp_canon_pick_$(tag)_pd_ee_delta_pos_R$(n)_s$(seed).tar
+transfer_output_remaps  = "dp_canon_pick_$(tag)_pd_ee_delta_pos_R$(n)_s$(seed).tar = dp_runs/dp_canon_pick_$(tag)_pd_ee_delta_pos_R$(n)_s$(seed).tar"
+request_gpus            = 1
++WantGPULab             = true
++GPUJobLength           = "short"
+gpus_minimum_capability = 8.0
+gpus_maximum_capability = 9.0
+request_cpus            = 12
+request_memory          = 24GB
+request_disk            = 20GB
+log                     = logs/dp_$(Cluster).log
+output                  = logs/dp_$(Cluster).$(Process).out
+error                   = logs/dp_$(Cluster).$(Process).err
+queue n, seed, m, gentar, glob, tag from chtc/dp_mix.txt
