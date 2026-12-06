@@ -226,3 +226,6 @@ data/
 chtc/code.tar
 /shards/
 /logs/
+
+# A5 Diffusion Policy runs returned by chtc/dp_train.sub
+/dp_runs/

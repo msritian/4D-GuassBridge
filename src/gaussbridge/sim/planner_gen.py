@@ -45,6 +45,11 @@ def sample_knobs(rng: np.random.Generator) -> Knobs:
     )
 
 
+# Fixed knobs close to ManiSkill's official solution (reach 5 cm, lift 10 cm, direct transport, default speed):
+# one motion style per start state, for policy demos that a Diffusion Policy can imitate from few examples (A5).
+CANONICAL = Knobs(grasp_yaw_k=0, reach_h=0.05, lift_h=0.10, place_h=0.0, via=None, speed=0.9, rrt_transport=False)
+
+
 def _pick_and_carry(env, seed, knobs: Knobs, obj, target_fn, release: bool):
     """reset -> reach -> grasp -> close -> lift -> [via] -> [pre-place] -> target -> [open].
     Returns (info of the last env step, or None if planning failed; knobs actually used)."""
@@ -118,8 +123,9 @@ def solve_pick_cube(env, seed, knobs):
 SOLVERS = {"StackCube-v1": solve_stack_cube, "PickCube-v1": solve_pick_cube}
 
 
-def generate(env_id, seed_start, num_seeds, refs_per_seed, out, max_attempts=3):
+def generate(env_id, seed_start, num_seeds, refs_per_seed, out, max_attempts=3, canonical=False):
     """Plan refs_per_seed successful demos per seed (up to max_attempts tries each; failures are discarded).
+    canonical: use CANONICAL knobs instead of sampling (deterministic, so one attempt is enough).
     Writes <out>.h5, <out>.json, <out>.knobs.json. Returns summary stats."""
     out = Path(out)
     env = gym.make(env_id, obs_mode="none", control_mode="pd_joint_pos", sim_backend="physx_cpu",
@@ -131,7 +137,7 @@ def generate(env_id, seed_start, num_seeds, refs_per_seed, out, max_attempts=3):
     for seed in range(seed_start, seed_start + num_seeds):
         for ref in range(refs_per_seed):
             for attempt in range(max_attempts):
-                knobs = sample_knobs(np.random.default_rng([seed, ref, attempt]))
+                knobs = CANONICAL if canonical else sample_knobs(np.random.default_rng([seed, ref, attempt]))
                 try:
                     info, knobs = SOLVERS[env_id](env, seed, knobs)
                 except Exception as e:  # mplib can raise on bad configurations; treat as a failed attempt

@@ -1,0 +1,4 @@
+StackCube-v1 policy_canon 30000 50 1
+StackCube-v1 policy_canon 30050 50 1
+StackCube-v1 policy_canon 30100 50 1
+StackCube-v1 policy_canon 30150 50 1
