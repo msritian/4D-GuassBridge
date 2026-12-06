@@ -253,6 +253,25 @@ merged file and logs loss.
 R-N + P-100 sim (canonical planner, our export, ManiSkill images: is the exporter as good as ManiSkill's own
 conversion? expect ≈ R-100 = 80%) and R-N + V-100 sim (varied planner demos: does motion diversity hurt DP?).
 The gs arm (same motions, Gaussian images) waits for B4's post-floater PickCube assets.
+Submitted 2026-12-06 as cluster 9289368. **N = 10 results** (peak `success_once`, 100 episodes per eval):
+
+| Arm | s1 | s2 | s3 | mean |
+|---|---|---|---|---|
+| R-10 (A5) | 1% | 3% | 1% | 1.7% |
+| R-10 + P-100 sim (canonical, our export) | 53% | 47% | 45% | **48%** |
+| R-10 + V-100 sim (varied, our export) | 5% | 3% | 3% | **3.7%** |
+| R-100 (A5, reference) | 81% | 84% | 74% | 80% |
+
+Every in-job replay check: 100/100. Exported demos help a lot (2% → 48%) but stay below real demos (≈ 80%), and
+varied motions don't help at all (one motion style per start is what DP at small N needs; matters for C9).
+
+**Gap ablation** (cluster 9289994, `chtc/dp_gap.sub`, 15 jobs): R-10 + the same kind of 100 extra canonical demos
+(seeds 31000–31099) converted by ManiSkill, with our exporter's fields swapped in one at a time
+(`scripts/swap_dp.py` computes them from the converted file's own states): none | labels | qvel | grasp | all three.
+On those states (10 demos): our labels ≈ ManiSkill's (corr 0.997, mean |diff| 0.005 vs mean |a| 0.050); our qvel
+(central differences, which see the next state) is 19% larger than the simulator's (corr 0.982); the grasp flag
+differs on 0.9% of steps. "none" vs our export = the whole gap; "all three" vs our export = what the motion itself
+(joint-position planner run vs ManiSkill's ee re-simulation) adds.
 
 ## A5 — Diffusion Policy baseline (done, 2026-12-05)
 
