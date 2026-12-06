@@ -44,14 +44,28 @@ demo_path=demos/real.rgb.$ctrl.physx_cpu.h5 num=$n
 
 # 1b. A6 (R-N + M added demos): GEN = tar of Episode npz files (first GEN_M files matching GEN_GLOB, sorted), exported
 #     by scripts/export_dp.py (needs chtc/code.tar) with RENDER=sim (ManiSkill images) | gs (our Gaussians, ASSETS =
-#     tar holding scene.splats.pt, background.pt, scene.json). Merged after the first N real demos: DP takes N + M.
-if [ -n "${GEN:-}" ]; then
-    mkdir -p code gen assets && tar -xf code.tar -C code && tar -xf "$GEN" -C gen
-    [ "${RENDER:-sim}" = gs ] && tar -xf "$ASSETS" -C assets
-    PYTHONPATH=$PWD/code/src python code/scripts/export_dp.py --count "$GEN_M" --render "${RENDER:-sim}" \
-        --episodes "$(dirname "$(find gen -name '*.npz' | head -1)")" --glob "${GEN_GLOB:-*.npz}" \
-        --assets assets \
-        --template "${demo_path%.h5}.json" --out demos/gen.h5 --check
+#     tar holding scene.splats.pt, background.pt, scene.json). Or (gap ablation) EXTRA = tar of raw planner shards,
+#     converted by ManiSkill like the real demos, then SWAP = comma list of fields our exporter computes instead
+#     (scripts/swap_dp.py: labels+qvel+grasp, any subset; none = ManiSkill's conversion as is). Merged after the first N real
+#     demos: DP takes N + M.
+if [ -n "${GEN:-}${EXTRA:-}" ]; then
+    mkdir -p code gen assets extra && tar -xf code.tar -C code
+    export PYTHONPATH=$PWD/code/src
+    if [ -n "${GEN:-}" ]; then
+        tar -xf "$GEN" -C gen
+        [ "${RENDER:-sim}" = gs ] && tar -xf "$ASSETS" -C assets
+        python code/scripts/export_dp.py --count "$GEN_M" --render "${RENDER:-sim}" \
+            --episodes "$(dirname "$(find gen -name '*.npz' | head -1)")" --glob "${GEN_GLOB:-*.npz}" \
+            --assets assets --template "${demo_path%.h5}.json" --out demos/gen.h5 --check
+    else
+        tar -xf "$EXTRA" -C extra
+        python -c "import glob; from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
+m('extra/raw.h5', sorted(glob.glob('extra/**/*_[0-9]*.h5', recursive=True)))"
+        python -m mani_skill.trajectory.replay_trajectory --traj-path extra/raw.h5 -b physx_cpu -o rgb -c "$ctrl" \
+            --save-traj --use-first-env-state --count "$((GEN_M + 10))" -n "$cpus"
+        python code/scripts/swap_dp.py --src "extra/raw.rgb.$ctrl.physx_cpu.h5" --count "$GEN_M" \
+            --swap "${SWAP:-}" --out demos/gen.h5
+    fi
     python - "$n" "${demo_path%.h5}" <<'EOF'
 import json, os, sys
 from mani_skill.trajectory.merge_trajectory import merge_trajectories
