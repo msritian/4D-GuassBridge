@@ -253,17 +253,21 @@ merged file and logs loss.
 R-N + P-100 sim (canonical planner, our export, ManiSkill images: is the exporter as good as ManiSkill's own
 conversion? expect ≈ R-100 = 80%) and R-N + V-100 sim (varied planner demos: does motion diversity hurt DP?).
 The gs arm (same motions, Gaussian images) waits for B4's post-floater PickCube assets.
-Submitted 2026-12-06 as cluster 9289368. **N = 10 results** (peak `success_once`, 100 episodes per eval):
+Submitted 2026-12-06 as cluster 9289368, all 12 exit 0. **Results** (peak `success_once`, 100 episodes per eval):
 
-| Arm | s1 | s2 | s3 | mean |
+| Arm | s1 | s2 | s3 | mean ± std |
 |---|---|---|---|---|
-| R-10 (A5) | 1% | 3% | 1% | 1.7% |
-| R-10 + P-100 sim (canonical, our export) | 53% | 47% | 45% | **48%** |
-| R-10 + V-100 sim (varied, our export) | 5% | 3% | 3% | **3.7%** |
-| R-100 (A5, reference) | 81% | 84% | 74% | 80% |
+| R-10 (A5) | 1% | 3% | 1% | 1.7 ± 1.2% |
+| R-10 + P-100 sim (canonical, our export) | 53% | 47% | 45% | **48.3 ± 4.2%** |
+| R-10 + V-100 sim (varied, our export) | 5% | 3% | 3% | **3.7 ± 1.2%** |
+| R-25 (A5) | 5% | 5% | 4% | 4.7 ± 0.6% |
+| R-25 + P-100 sim | 75% | 66% | 53% | **64.7 ± 11.1%** |
+| R-25 + V-100 sim | 9% | 12% | 8% | **9.7 ± 2.1%** |
+| R-100 (A5, reference) | 81% | 84% | 74% | 79.7 ± 5.1% |
 
-Every in-job replay check: 100/100. Exported demos help a lot (2% → 48%) but stay below real demos (≈ 80%), and
-varied motions don't help at all (one motion style per start is what DP at small N needs; matters for C9).
+Every in-job replay check: 100/100. Exported canonical demos help a lot (R-10: 2% → 48%, R-25: 5% → 65%) but stay
+below the same number of real demos (R-100 ≈ 80% with fewer demos in total); varied motions barely help
+(one motion style per start is what DP at small N needs; matters for C9's sample selection).
 
 **Gap ablation** (cluster 9289994, `chtc/dp_gap.sub`, 15 jobs): R-10 + the same kind of 100 extra canonical demos
 (seeds 31000–31099) converted by ManiSkill, with our exporter's fields swapped in one at a time
