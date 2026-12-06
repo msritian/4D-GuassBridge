@@ -535,6 +535,8 @@ Outputs per frame and camera:
 `{cam: {"rgb" u8 [T,H,W,3], "depth", "label"}}`; `scene.json` (written by `train_recon.py`, `recon.scene_info`) holds
 the static background poses and the policy cameras, so rendering needs no ManiSkill. Ground truth for §10.2:
 `sim.capture.sim_render_episode`; evaluation `scripts/eval_render.py` / `chtc/eval_render.sub`.
+Measured (20 test episodes, 2026-12-06): base_camera 29.2 dB (PickCube) / 28.3 dB (StackCube), hand 25.1 dB; ~90% of
+the error is on robot edges and the robot's interior (progress.md B5); 15–19 ms per 128² frame on an A100.
 
 ### 7.4 Validation of the representation
 On held-out configurations and on planner trajectories (where ManiSkill can render ground truth via

@@ -109,7 +109,7 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: StackCube asset model: held-out config PSNR ≥ 28 dB at base_camera (128²) and ≥ 26 dB at capture res;
   labels accuracy ≥ 95%; save `assets/StackCube-v1/scene.splats.pt` and `cubeA/cubeB.points.npy`. Repeat PickCube.
 
-### B5 Renderer for trajectories — deps B4, A2 — owner: Amogh — Status: in progress (2026-12-05)
+### B5 Renderer for trajectories — deps B4, A2 — owner: Amogh — Status: done (2026-12-06; 20 test episodes: PickCube base 29.2 dB, StackCube base 28.3 / hand 25.1 dB, see progress.md B5)
 - `gs/render.py` + `scripts/render_episodes.py`: Episode → per-step part poses (FK for links, objects from
   episode, background fixed) → policy cameras (base fixed, hand from FK) → RGB uint8 + optional depth/labels/flow/tracks.
 - Acceptance: render 20 planner test episodes and compare with ManiSkill renders (`replay --use-env-states -o rgb`):

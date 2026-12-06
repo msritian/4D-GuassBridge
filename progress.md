@@ -24,7 +24,7 @@ Status: todo · in progress · done · blocked
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
-| B5 Renderer for trajectories | Amogh | in progress (2026-12-05): renderer + eval done; 20-episode CHTC eval waits for the B4 floater runs | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 2-episode smoke, pre-fix assets: PickCube base 29.4 dB / LPIPS 0.040; StackCube base 28.2, hand 25.5 dB; see B5 below |
+| B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
 | B6–B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
@@ -488,6 +488,30 @@ out = render_episode(splats, load_scene("<assets>/scene.json"), Episode.load(f),
 | StackCube-v1 | hand_camera | 25.5 dB | 0.787 | 0.068 |
 Real trajectories are ~2 dB below the held-out configurations (31.8 / 30.8 dB): visible errors are the table floaters
 (red and yellow specks, fixed in the B4 rerun) and ground grid lines the EnvMap blurs.
+
+**Acceptance (CHTC A100, 2026-12-06; ref 0 of test seeds 20000–20019, every frame; `results/b5/`):**
+| Task | Asset | Camera | PSNR (dB) | SSIM | LPIPS | worst frame | ms / frame |
+|---|---|---|---|---|---|---|---|
+| PickCube-v1 | **prune + reset** | base_camera | **29.23 ± 0.45** | 0.934 | 0.039 | 26.9 | 19.0 |
+| PickCube-v1 | prune | base_camera | 29.21 ± 0.46 | 0.934 | 0.039 | 26.8 | 30.3 |
+| StackCube-v1 | **prune + reset** | base_camera | **28.26 ± 0.41** | 0.918 | 0.046 | 25.9 | 14.5 |
+| StackCube-v1 | **prune + reset** | hand_camera | **25.06 ± 0.71** | 0.779 | 0.080 | 21.0 | 14.5 |
+| StackCube-v1 | prune | base_camera | 28.28 ± 0.42 | 0.918 | 0.046 | 25.8 | 22.6 |
+| StackCube-v1 | prune | hand_camera | 24.52 ± 0.76 | 0.758 | 0.106 | 20.5 | 22.6 |
+2,976 (PickCube) / 7,780 (StackCube) frames. Target ≥ 28 dB base_camera (CLAUDE.md §7.4): met on both tasks. The
+chosen B4 variant (prune + reset) ties on base_camera, is better on the hand camera (+0.5 dB, LPIPS 0.080 vs 0.106)
+and renders 1.6× faster (fewer Gaussians). Videos: `results/b5/<task>_20000_00.mp4` (ManiSkill | ours | 4×|diff|).
+
+**Where the error is (PickCube base_camera, `prune + reset`, laptop, episode 20000_00 every 4th frame vs the 2 held-out
+configurations):** ≈ 90% of the squared error is on the robot: silhouette edges (pixels within 1 px of a part
+boundary: 6% of pixels, 57% of the error, ≈ 20 dB locally; ManiSkill's edges are aliased, ours are soft) and the
+robot's interior (7% of pixels, 32%, 22.9 dB). Table 42 dB, sky/far ground 34 dB, no floaters. Without edge pixels
+the trajectory is at 32.7 dB. Trajectories sit below held-out configurations (pooled 29.3 vs 31.1 dB) because the arm
+covers more of the frame (7.3% vs 4.9% interior pixels) and its interior is 1.2 dB worse: trajectory poses
+(arm reaching down to the table) are outside the 8 training configurations (rest ± 0.6 rad per joint).
+Possible improvement if the DP appearance-gap arm shows it matters: add training configurations sampled from planner
+train-split states (captures cost 0.34 s each). Hand camera (StackCube only, not used downstream): the table's wood
+grain is blurred at a few cm (table Gaussians too coarse for the close view).
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 
