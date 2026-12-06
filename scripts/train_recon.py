@@ -2,13 +2,14 @@
 
 usage: python scripts/train_recon.py --captures data/assets/StackCube-v1/captures.pt
        [--out <dir of captures>] [--results results/b4] [--iters 30000] [--color-mode lit] [--set key=value ...]
-Writes to --out: scene.splats.pt, background.pt (EnvMap), <object>.points.npy (512 x [xyz, rgb], CLAUDE.md §6.4),
+Writes to --out: scene.splats.pt, background.pt (EnvMap), scene.json (static poses + policy cameras, B5), <object>.points.npy (512 x [xyz, rgb], CLAUDE.md §6.4),
 recon.json (config, loss history, held-out metrics, git commit). Writes to --results: <task>.recon.json (same
 without the history) and <task>.recon.png (held-out policy + ring views: capture, render, labels).
 """
 import argparse
 import dataclasses
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -19,7 +20,16 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from gaussbridge.gs.recon import IGNORE, ReconConfig, evaluate, prepare_views, reconstruct, render_view, summarize
+from gaussbridge.gs.recon import (
+    IGNORE,
+    ReconConfig,
+    evaluate,
+    prepare_views,
+    reconstruct,
+    render_view,
+    scene_info,
+    summarize,
+)
 from gaussbridge.gs.render import surface_points
 
 
@@ -87,7 +97,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     res = Path(args.results)
     res.mkdir(parents=True, exist_ok=True)
-    git = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
+    git = os.environ.get("GIT_COMMIT") or subprocess.run(  # CHTC jobs run from a git archive: chtc/run.sh sets it
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
 
     splats, env, info = reconstruct(cap, cfg, args.device, log=lambda m: print(m, flush=True))  # live logs on CHTC
     heldout = [r for r, s in enumerate(cap["split"]) if s == "heldout"]
@@ -98,6 +109,7 @@ def main():
     splats.meta.update({"git": git, "captures": str(args.captures)})
     splats.save(out / "scene.splats.pt")
     env.save(out / "background.pt")
+    (out / "scene.json").write_text(json.dumps(scene_info(cap), indent=1), encoding="utf-8")
     objects = [n for n, k in zip(splats.part_names, splats.part_kinds) if k == "object"]
     for name in objects:
         np.save(out / f"{name}.points.npy", surface_points(splats, name).cpu().numpy().astype(np.float32))

@@ -1,0 +1,4 @@
+PickCube-v1 prune opacity_reset=false
+PickCube-v1 prune_reset opacity_reset=true
+StackCube-v1 prune opacity_reset=false
+StackCube-v1 prune_reset opacity_reset=true

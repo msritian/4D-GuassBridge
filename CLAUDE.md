@@ -477,6 +477,11 @@ for each sampled training view, pose all parts with that configuration's `part_T
   * 30k iterations, gsplat trainer learning rates, `DefaultStrategy` refine 500→15k every 100.
     **gsplat 1.5.3 never resets opacities:** `step % reset_every == 0 & step > 0` parses as a chained comparison
     ending in `0 > 0`, so `reset_every` only affects the "prune too big" rule.
+    **Floaters (2026-12-05):** `recon.py` therefore does its own reset (`opacity_reset`, to 0.01) and removes every
+    Gaussian whose centre leaves its part's box of observed surface points + `bounds_margin` (5 mm) (table Gaussians
+    floating above the table top). `evaluate` reports `floater_px` (`recon.floater_mask`).
+    Measured 2026-12-06 (progress.md B4): both on (the defaults) → 0 floater px in base_camera, same PSNR, 40% fewer
+    Gaussians (≈ 0.8M), 20 min on CHTC.
 
 Uses:
 1. **Asset mode (sim, built once per task):** R = 8 configurations: robot = rest + U(±0.6) per arm joint (clipped
@@ -538,6 +543,12 @@ Outputs per frame and camera:
   projection; visibility = |projected depth − rendered depth| < 1 cm;
 * cameras: `base_camera` (fixed, from `sensor_param`), `hand_camera` = `viewmat(FK(qpos_t)[camera_link])` (§4),
   plus optional jittered/novel cameras for augmentation.
+**As built (B5, 2026-12-05):** `gs.render.render_episode(splats, load_scene(<assets>/scene.json), episode, env)` →
+`{cam: {"rgb" u8 [T,H,W,3], "depth", "label"}}`; `scene.json` (written by `train_recon.py`, `recon.scene_info`) holds
+the static background poses and the policy cameras, so rendering needs no ManiSkill. Ground truth for §10.2:
+`sim.capture.sim_render_episode`; evaluation `scripts/eval_render.py` / `chtc/eval_render.sub`.
+Measured (20 test episodes, 2026-12-06): base_camera 29.2 dB (PickCube) / 28.3 dB (StackCube), hand 25.1 dB; ~90% of
+the error is on robot edges and the robot's interior (progress.md B5); 15–19 ms per 128² frame on an A100.
 
 ### 7.4 Validation of the representation
 On held-out configurations and on planner trajectories (where ManiSkill can render ground truth via

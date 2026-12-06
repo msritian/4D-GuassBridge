@@ -299,3 +299,34 @@ def view_counts(captures, min_pixels=50, split="train"):
         for p, name in enumerate(captures["part_names"]):
             counts[name] += int(((seg == p).flatten(1).sum(1) >= min_pixels).sum())
     return counts
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# B5: ground-truth renders of an Episode's states (what ManiSkill shows a policy), for render-quality evaluation
+
+def make_policy_env(env_id, robot_uid=None):
+    """The task env with its own policy cameras, rgb observations (CLAUDE.md §9: what DP sees)."""
+    import gymnasium as gym
+    import mani_skill.envs  # noqa: F401
+    kw = {"robot_uids": robot_uid} if robot_uid else {}
+    return gym.make(env_id, obs_mode="rgb", sim_backend="physx_cpu", render_backend="sapien_cpu", **kw)
+
+
+def sim_render_episode(env, ep, steps=None, cameras=None):
+    """Set every state of `ep` (robot qpos + object poses, no physics step) after env.reset(seed=ep's seed) and render
+    the policy cameras. -> {uid: rgb uint8 [T,H,W,3]} (CPU tensors). Same states as replay_trajectory
+    --use-env-states, without needing the raw h5."""
+    u = env.unwrapped
+    env.reset(seed=ep.meta.get("seed"))
+    steps = range(len(ep.robot_qpos)) if steps is None else list(steps)
+    out = {}
+    for t in steps:
+        u.agent.robot.set_qpos(torch.as_tensor(ep.robot_qpos[t], dtype=torch.float32)[None])
+        for k, name in enumerate(ep.obj_names):
+            p = torch.as_tensor(ep.obj_pose[t, k], dtype=torch.float32)
+            getattr(u, name).set_pose(Pose.create_from_pq(p=p[None, :3], q=p[None, 3:]))
+        obs = u.get_obs()
+        for uid, data in obs["sensor_data"].items():
+            if cameras is None or uid in cameras:
+                out.setdefault(uid, []).append(data["rgb"][0].cpu())
+    return {uid: torch.stack(v) for uid, v in out.items()}

@@ -13,8 +13,13 @@ from gaussbridge.gs.recon import (
     _cap_per_group,
     depth_normals,
     evaluate,
+    floater_mask,
+    outside_bounds,
+    part_bounds,
     prepare_views,
     reconstruct,
+    remove,
+    reset_opacities,
     ssim,
     summarize,
 )
@@ -211,6 +216,8 @@ def test_reconstruct_synthetic_scene_generalises_to_heldout_config(tmp_path):
     logs = []
     splats, env, info = reconstruct(cap, cfg, "cpu", log=logs.append)
     assert info["train_configs"] == [0, 1, 2] and len(info["history"]) == 3
+    assert "pruned_out_of_bounds" in info and "floater_px" in summarize(evaluate(splats, env, cap, [3], "cpu", cfg,
+                                                                                 backend="dense"))["rings"]
     assert info["history"][-1]["loss"] < info["history"][0]["loss"]
     summary = summarize(evaluate(splats, env, cap, [3], "cpu", cfg, backend="dense"))
     assert summary["base_camera"]["views"] == 1 and summary["rings"]["views"] == 6
@@ -233,3 +240,67 @@ def test_surface_points_lie_on_the_rendered_surface():
     assert (linf - 0.05).abs().median() < 0.006, linf.median()
     top, bottom = pts[pts[:, 2] > 0.03], pts[pts[:, 2] < -0.03]
     assert top[:, 3].mean() > top[:, 5].mean() and bottom[:, 5].mean() > bottom[:, 3].mean()  # red up, blue down
+
+
+# ---------------------------------------------------------------- floaters
+def test_part_bounds_and_outside_bounds_flag_a_floating_gaussian():
+    pts = torch.cat([_ground_points(200), _cube_points(100)])
+    pid = torch.cat([torch.ones(200), torch.zeros(100)]).long()
+    lo, hi = part_bounds(pts, pid, 3, margin=0.005)
+    assert torch.isinf(lo[2]).all() and torch.isinf(hi[2]).all()  # part without points: unbounded
+    assert abs(float(hi[1, 2]) - 0.005) < 1e-6  # flat ground: box is +-5 mm thick
+    s = init_from_points(torch.cat([pts, torch.tensor([[0.0, 0.0, 0.04], [0.0, 0.0, 0.003]])]),
+                         torch.rand(302, 3), torch.cat([pid, torch.tensor([1, 1])]), ["cube", "ground", "spare"],
+                         ["object", "background", "object"])
+    out = outside_bounds(s.params, lo, hi)
+    assert out.tolist() == [False] * 300 + [True, False]  # 4 cm above the ground: out; 3 mm: inside the margin
+
+
+def test_remove_keeps_params_adam_state_and_strategy_state_aligned():
+    s = _gt_scene()
+    n = len(s)
+    opts = {k: torch.optim.Adam([p], lr=1e-3) for k, p in s.params.items() if p.requires_grad}
+    s.params["means"].sum().backward()
+    for o in opts.values():
+        o.step()
+    exp_avg = opts["means"].state[s.params["means"]]["exp_avg"].clone()
+    state = {"grad2d": torch.arange(n).float(), "count": torch.ones(n), "scene_scale": 1.0}
+    mask = torch.zeros(n, dtype=torch.bool)
+    mask[::3] = True
+    pid_before = s.params["part_id"].clone()
+    remove(s.params, opts, state, mask)
+    assert len(s) == n - int(mask.sum())
+    assert torch.equal(s.params["part_id"], pid_before[~mask]) and not s.params["part_id"].requires_grad
+    assert torch.equal(opts["means"].state[s.params["means"]]["exp_avg"], exp_avg[~mask])
+    assert opts["means"].param_groups[0]["params"][0] is s.params["means"]
+    assert torch.equal(state["grad2d"], torch.arange(n).float()[~mask]) and state["scene_scale"] == 1.0
+
+
+def test_reset_opacities_clamps_and_clears_adam_moments():
+    s = _gt_scene()  # opacities 0.95
+    s.params["opacities"].data[0] = -10.0  # already transparent: stays
+    opts = {"opacities": torch.optim.Adam([s.params["opacities"]], lr=1e-2)}
+    s.params["opacities"].sum().backward()
+    opts["opacities"].step()
+    reset_opacities(s.params, opts, 0.01)
+    op = torch.sigmoid(s.params["opacities"])
+    assert op.max() <= 0.01 + 1e-6 and op[0] < 1e-4
+    st = opts["opacities"].state[s.params["opacities"]]
+    assert st["exp_avg"].abs().sum() == 0 and st["exp_avg_sq"].abs().sum() == 0
+    assert s.params["opacities"].requires_grad
+
+
+def test_floater_mask_finds_a_floater_but_not_silhouette_bleed():
+    H = W = 20
+    label = torch.full((H, W), 1)  # ground (background part 1) everywhere
+    label[8:12, 8:12] = 0  # an object
+    view = type("V", (), {})()
+    view.label, view.depth = label, torch.full((H, W), 1.0)
+    view.rgb = torch.full((H, W, 3), 128, dtype=torch.uint8)
+    rgb = torch.full((H, W, 3), 128 / 255.0)
+    depth = torch.full((H, W), 1.0)
+    rgb[2, 2], depth[2, 2] = torch.tensor([1.0, 0.0, 0.0]), 0.9  # floater 10 cm in front of the ground
+    rgb[12, 10], depth[12, 10] = torch.tensor([1.0, 0.0, 0.0]), 0.9  # bleed right next to the object
+    o = {"rgb": rgb, "depth": depth, "alpha": torch.ones(H, W)}
+    m = floater_mask(o, view, [1])
+    assert m.sum() == 1 and m[2, 2]

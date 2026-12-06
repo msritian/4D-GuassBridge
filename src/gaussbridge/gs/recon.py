@@ -65,6 +65,13 @@ class ReconConfig:
     refine_every: int = 100
     reset_every: int = 3000
     grow_grad2d: float = 2e-4
+    # remove Gaussians whose centre leaves their part's observed-surface box grown by this margin (m), every
+    # refine_every steps and at the end (stops table floaters); 0 disables
+    bounds_margin: float = 0.005
+    # 3DGS opacity reset (clamp to opacity_reset_value every reset_every steps while refining; gsplat 1.5.3's own
+    # reset never fires, CLAUDE.md §7.2): floaters nothing supports stay transparent and get pruned
+    opacity_reset: bool = True
+    opacity_reset_value: float = 0.01
     # optional per-(config, part) se(3) correction; configs in pose_fixed stay as captured
     refine_poses: bool = False
     lr_pose: float = 1e-4
@@ -98,6 +105,34 @@ def ring_names(cap):
 def is_policy_camera(cap, uid):
     """Policy cameras are the capture-env cameras that are not part of a capture ring (`<ring>_e.._a..`)."""
     return uid.split("_")[0] not in ring_names(cap)
+
+
+def scene_info(cap):
+    """What the trajectory renderer (B5, `gs.render.load_scene`) needs besides the Gaussians, from B2 captures:
+    background part poses (fixed: identical in every configuration) and the policy cameras: a fixed camera keeps its
+    viewmat; a robot-mounted one (StackCube's hand_camera) keeps only K and size, its pose comes from FK."""
+    names, kinds, part_T = cap["part_names"], cap["part_kinds"], cap["part_T"].float()
+    static = {}
+    for i, (name, kind) in enumerate(zip(names, kinds)):
+        if kind == "background":
+            if (part_T[:, i] - part_T[0, i]).abs().max() > 1e-6:
+                raise ValueError(f"background part {name!r} moves between configurations")
+            static[name] = part_T[0, i].tolist()
+    cameras = {}
+    for uid, cam in cap["cameras"].items():
+        if not is_policy_camera(cap, uid):
+            continue
+        c = {"K": cam["K"].float().tolist(), "width": int(cam["rgb"].shape[2]), "height": int(cam["rgb"].shape[1])}
+        vm = cam["viewmat"].float()
+        if (vm - vm[0]).abs().max() < 1e-6:
+            c["viewmat"] = vm[0].tolist()
+        elif uid == "hand_camera":
+            c["mount"] = "hand_camera"  # sim.kinematics.PandaFK.hand_camera_viewmat
+        else:
+            raise ValueError(f"policy camera {uid!r} moves but is not the hand camera")
+        cameras[uid] = c
+    meta = cap.get("meta", {})
+    return {"task": meta.get("task"), "robot_uid": meta.get("robot_uid"), "static_part_T": static, "cameras": cameras}
 
 
 def prepare_views(cap, configs, device, ground_radius=2.5, ground_center=(-0.15, 0.0), cameras=None):
@@ -192,13 +227,74 @@ def gather_points(views, part_T, max_pixels_per_view_part=512, max_points=20_000
     return pts[keep], cols[keep], nrm[keep], Rs[keep], pids[keep]
 
 
+def part_bounds(points, part_ids, num_parts, margin):
+    """Per-part axis-aligned box (canonical frame) of the observed surface points, grown by `margin` m:
+    lo, hi [P,3]. Parts without points get an unbounded box."""
+    lo = torch.full((num_parts, 3), -math.inf, device=points.device)
+    hi = torch.full((num_parts, 3), math.inf, device=points.device)
+    for p in part_ids.unique().tolist():
+        q = points[part_ids == p]
+        lo[p], hi[p] = q.min(0).values - margin, q.max(0).values + margin
+    return lo, hi
+
+
+def outside_bounds(params, lo, hi):
+    """[N] bool: Gaussians whose centre lies outside their own part's box (`part_bounds`)."""
+    pid = params["part_id"].long()
+    mu = params["means"]
+    return ((mu < lo[pid]) | (mu > hi[pid])).any(-1)
+
+
+@torch.no_grad()
+def remove(params, optimizers, state, mask):
+    """Delete the Gaussians in `mask` [N] from every parameter, its Adam state and the densification state (same
+    as gsplat.strategy.ops.remove, without importing gsplat, so it also runs in CPU-only test environments)."""
+    keep = ~mask
+    for name in list(params.keys()):
+        old = params[name]
+        new = nn.Parameter(old[keep], requires_grad=old.requires_grad)
+        params[name] = new
+        opt = optimizers.get(name)
+        if opt is None:
+            continue
+        st = opt.state.pop(old, {})
+        for k, v in list(st.items()):
+            if k != "step" and torch.is_tensor(v) and v.shape[:1] == mask.shape:
+                st[k] = v[keep]
+        opt.param_groups[0]["params"] = [new]
+        opt.state[new] = st
+    for k, v in state.items():
+        if torch.is_tensor(v) and v.shape[:1] == mask.shape:
+            state[k] = v[keep]
+
+
+@torch.no_grad()
+def reset_opacities(params, optimizers, value):
+    """Clamp every opacity to at most `value` and clear its Adam moments (3DGS opacity reset)."""
+    old = params["opacities"]
+    new = nn.Parameter(old.clamp_max(math.log(value / (1 - value))), requires_grad=True)
+    params["opacities"] = new
+    opt = optimizers["opacities"]
+    st = opt.state.pop(old, {})
+    for k, v in list(st.items()):
+        if k != "step" and torch.is_tensor(v):
+            st[k] = torch.zeros_like(v)
+    opt.param_groups[0]["params"] = [new]
+    opt.state[new] = st
+
+
 def init_splats(views, cap, cfg, device):
+    """Initial PartSplats and the per-part bounds (`part_bounds` with cfg.bounds_margin, or None if disabled).
+    The bounds come from the same back-projected depth points: every part's real surface lies inside them, so a
+    Gaussian that leaves them (e.g. a table Gaussian floating 5 cm above the table top) is an artefact."""
     part_T = cap["part_T"].float().to(device)
     pts, cols, nrm, Rs, pids = gather_points(views, part_T, cfg.max_pixels_per_view_part, cfg.max_points, cfg.seed)
     meta = {"task": cap.get("meta", {}).get("task"), "source": "B4 recon"}
-    return init_from_points(pts, cols, pids, cap["part_names"], cap["part_kinds"], sh_degree=cfg.sh_degree,
-                            color_mode=cfg.color_mode, normals=nrm if cfg.color_mode == "lit" else None,
-                            point_R=Rs, init_opacity=cfg.init_opacity, scale_clamp=cfg.scale_clamp, meta=meta)
+    splats = init_from_points(pts, cols, pids, cap["part_names"], cap["part_kinds"], sh_degree=cfg.sh_degree,
+                              color_mode=cfg.color_mode, normals=nrm if cfg.color_mode == "lit" else None,
+                              point_R=Rs, init_opacity=cfg.init_opacity, scale_clamp=cfg.scale_clamp, meta=meta)
+    bounds = part_bounds(pts, pids, len(cap["part_names"]), cfg.bounds_margin) if cfg.bounds_margin > 0 else None
+    return splats, bounds
 
 
 def background_colour(views):
@@ -301,7 +397,7 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
     views = prepare_views(cap, train, device, cfg.ground_radius, cfg.ground_center)
     if not views:
         raise ValueError("no valid training views")
-    splats = init_splats(views, cap, cfg, device)
+    splats, bounds = init_splats(views, cap, cfg, device)
     env = EnvMap(init_rgb=background_colour(views)).to(device)
     part_T_all = cap["part_T"].float().to(device)
     log(f"init: {len(splats)} Gaussians from {len(views)} views of configs {train}; {splats.counts()}")
@@ -329,7 +425,7 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
 
     policy = [i for i, v in enumerate(views) if v.policy]
     rings = [i for i, v in enumerate(views) if not v.policy] or policy
-    history, t0, acc = [], time.time(), {}
+    history, t0, acc, pruned = [], time.time(), {}, 0
     for step in range(cfg.iters):
         pool = policy if (policy and rng.random() < cfg.p_policy) else rings
         v = views[rng.choice(pool)]
@@ -351,18 +447,26 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
         sched.step()
         if strategy is not None:
             strategy.step_post_backward(splats.params, opts, sstate, step, out["meta"], packed=False)
+        if bounds is not None and ((step + 1) % cfg.refine_every == 0 or step + 1 == cfg.iters):
+            out_mask = outside_bounds(splats.params, *bounds)
+            if out_mask.any():
+                remove(splats.params, opts, sstate if sstate is not None else {}, out_mask)
+                pruned += int(out_mask.sum())
+        if (cfg.opacity_reset and strategy is not None and (step + 1) % cfg.reset_every == 0
+                and step + 1 < cfg.refine_stop):
+            reset_opacities(splats.params, opts, cfg.opacity_reset_value)
         for k, val in {"loss": loss, **terms}.items():
             acc[k] = acc.get(k, 0.0) + float(val)
         acc["psnr"] = acc.get("psnr", 0.0) + psnr(out["rgb"][0].detach().clamp(0, 1), v.rgb.float() / 255.0)
         if (step + 1) % cfg.log_every == 0 or step + 1 == cfg.iters:
             n = cfg.log_every if (step + 1) % cfg.log_every == 0 else (step + 1) % cfg.log_every
-            row = {"step": step + 1, "num_gaussians": len(splats), "seconds": round(time.time() - t0, 1),
-                   **{k: round(a / n, 5) for k, a in acc.items()}}
+            row = {"step": step + 1, "num_gaussians": len(splats), "pruned_out_of_bounds": pruned,
+                   "seconds": round(time.time() - t0, 1), **{k: round(a / n, 5) for k, a in acc.items()}}
             history.append(row)
             log(row)
             acc = {}
     info = {"history": history, "pose_refiner": refiner, "seconds": time.time() - t0, "num_views": len(views),
-            "train_configs": train}
+            "train_configs": train, "pruned_out_of_bounds": pruned}
     return splats, env, info
 
 
@@ -377,14 +481,32 @@ def render_view(splats, env, part_T, viewmat, K, width, height, backend="auto"):
     return {"rgb": out["rgb"][0].clamp(0, 1), "alpha": alpha, "depth": out["depth"][0, ..., 0], "label": label}
 
 
+def floater_mask(o, view, background_ids, min_gap=0.01, min_err=0.15, edge=2):
+    """Pixels where the capture sees background (table/ground) but the render puts something visibly wrong at least
+    `min_gap` m in front of it: rendered alpha > 0.5, rendered depth < captured depth - min_gap, and max-channel
+    colour error > min_err. These are stray Gaussians floating above the table (a policy could mistake a red one for
+    a cube). Pixels within `edge` px of a robot/object pixel in the capture are excluded: there the error is
+    silhouette bleed, not a floater."""
+    bg = torch.zeros_like(view.label, dtype=torch.bool)
+    for i in background_ids:
+        bg |= view.label == i
+    thing = (~bg & (view.label != IGNORE)).float()[None, None]
+    near = F.max_pool2d(thing, 2 * edge + 1, stride=1, padding=edge)[0, 0] > 0
+    gt = view.rgb.float() / 255.0
+    err = (o["rgb"] - gt).abs().amax(-1)
+    return (bg & ~near & (view.depth > 0) & (o["alpha"] > 0.5) & (o["depth"] < view.depth - min_gap)
+            & (err > min_err))
+
+
 @torch.no_grad()
 def evaluate(splats, env, cap, configs, device, cfg=None, cameras=None, backend="auto"):
     """Per-view metrics on the given configurations: PSNR, SSIM (full image, EnvMap included), mask IoU (rendered
-    alpha > 0.5 vs labelled pixels) and label accuracy (labelled pixels whose rendered label is correct; pixels the
-    render leaves empty count as wrong)."""
+    alpha > 0.5 vs labelled pixels), label accuracy (labelled pixels whose rendered label is correct; pixels the
+    render leaves empty count as wrong) and floater pixels (`floater_mask`)."""
     cfg = cfg or ReconConfig()
     views = prepare_views(cap, configs, device, cfg.ground_radius, cfg.ground_center, cameras)
     part_T_all = cap["part_T"].float().to(device)
+    background = [i for i, k in enumerate(cap["part_kinds"]) if k == "background"]
     rows = []
     for v in views:
         W, H = v.size
@@ -395,7 +517,8 @@ def evaluate(splats, env, cap, configs, device, cfg=None, cameras=None, backend=
         rows.append({"config": v.config, "camera": v.camera, "policy": v.policy, "size": H,
                      "psnr": psnr(o["rgb"], gt), "ssim": float(ssim(o["rgb"], gt)),
                      "mask_iou": float((fg & fr).sum() / (fg | fr).sum().clamp_min(1)),
-                     "label_acc": float((o["label"][fg] == v.label[fg]).float().mean()) if fg.any() else math.nan})
+                     "label_acc": float((o["label"][fg] == v.label[fg]).float().mean()) if fg.any() else math.nan,
+                     "floater_px": int(floater_mask(o, v, background).sum())})
     return rows
 
 
@@ -408,5 +531,6 @@ def summarize(rows):
     for g, rs in groups.items():
         out[g] = {k: sum(r[k] for r in rs) / len(rs) for k in ("psnr", "ssim", "mask_iou", "label_acc")}
         out[g]["min_psnr"] = min(r["psnr"] for r in rs)
+        out[g]["floater_px"] = sum(r.get("floater_px", 0) for r in rs)
         out[g]["views"] = len(rs)
     return out

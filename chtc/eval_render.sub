@@ -1,0 +1,26 @@
+# B5: render-quality evaluation of each reconstruction from chtc/recon.sub (one GPU job per line of
+# chtc/eval_render.txt: <task> <name>): 20 test episodes, Gaussian renders vs ManiSkill, PSNR/SSIM/LPIPS + videos.
+# Needs recon_runs/<task>_<name>.tar (output of chtc/recon.sub) on the submit node. ~15-30 min per job.
+#   git archive -o chtc/code.tar HEAD && mkdir -p render_runs logs && condor_submit chtc/eval_render.sub
+universe                = container
+container_image         = docker://bejuzb0/gaussbridge:0.3
+executable              = chtc/run.sh
+arguments               = out.tar bash code/chtc/eval_render.sh $(task) $(name)
+transfer_input_files    = chtc/code.tar, recon_runs/$(task)_$(name).tar, https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/$(task)_episodes_test.tar
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = out.tar
+transfer_output_remaps  = "out.tar = render_runs/$(task)_$(name).tar"
+request_gpus            = 1
++WantGPULab             = true
++GPUJobLength           = "short"
+gpus_minimum_capability = 8.0
+gpus_maximum_capability = 9.0
+gpus_minimum_memory     = 16000
+request_cpus            = 4
+request_memory          = 16GB
+request_disk            = 10GB
+log                     = logs/render_$(Cluster).log
+output                  = logs/render_$(Cluster).$(Process).out
+error                   = logs/render_$(Cluster).$(Process).err
+queue task, name from chtc/eval_render.txt
