@@ -23,7 +23,7 @@ Status: todo · in progress · done · blocked
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
-| B4 Articulated reconstruction | Amogh | in progress (2026-12-05): models + acceptance done (PR #11); floater fix running on CHTC | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | base 30.8 / 31.8 dB, rings 28.3 / 28.6 dB, labels ≥ 99.2%; see B4 below |
+| B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | in progress (2026-12-05): renderer + eval done; 20-episode CHTC eval waits for the B4 floater runs | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 2-episode smoke, pre-fix assets: PickCube base 29.4 dB / LPIPS 0.040; StackCube base 28.2, hand 25.5 dB; see B5 below |
 | B6–B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
@@ -438,6 +438,24 @@ and nothing removes it — gsplat 1.5.3's opacity reset never fires (CLAUDE.md �
   prune + reset}; the job re-captures the configurations (seed 0) on the node, so it needs only `chtc/code.tar`.
   Laptop smoke (1,500 iters, reset every 600): runs; label/depth losses jump after a reset and recover slowly, hence
   both variants.
+* **Result (CHTC, 2026-12-06, 30k iterations, held-out configs; floater_px = sum over the held-out views):**
+
+  | Task | Variant | Gaussians | Train time | base_camera PSNR / SSIM | base floater px | hand PSNR (floater px) | rings PSNR (floater px) |
+  |---|---|---|---|---|---|---|---|
+  | PickCube-v1 | before fix | 1.31M | — | 31.8 / 0.94 | 36 (2 views) | — | 28.6 |
+  | PickCube-v1 | prune | 1.36M | 52 min | 32.25 / 0.941 | 2 | — | 28.62 (6677) |
+  | PickCube-v1 | **prune + reset** | **0.81M** | **20 min** | 32.17 / 0.941 | **0** | — | 28.24 (7739) |
+  | StackCube-v1 | before fix | 1.42M | — | 30.8 / 0.93 | — | 24.9 | 28.3 |
+  | StackCube-v1 | prune | 1.46M | 27 min | 30.98 / 0.928 | 2 | 24.56 (34) | 28.24 (6971) |
+  | StackCube-v1 | **prune + reset** | **0.85M** | **20 min** | 30.84 / 0.927 | **0** | 24.79 (8) | 27.88 (7908) |
+
+  **Chosen: prune + reset** (the `ReconConfig` defaults: `bounds_margin=0.005`, `opacity_reset=True`). The policy cameras
+  are clean (0 floater px in base_camera, 8 in hand_camera) at the same base PSNR (−0.1 dB vs prune only, +0.4 dB vs
+  before the fix on PickCube), with 40% fewer Gaussians (faster B5 rendering) and 20 min training. It costs 0.4 dB on
+  the ring views, which no policy sees. **Open:** the rings still count ≈ 70 floater px per 256² view (≈ 104 views),
+  no better than before the fix (0–73 px per view): not the table-top floaters (bounds pruning removes those), so
+  something else, e.g. grazing views of the table edge or the ground cut; to inspect from the job outputs. It does not
+  affect the policy cameras.
 * Hand-camera rerun (more policy-camera configurations) dropped for now: the downstream task is PickCube
   (base_camera only, CLAUDE.md §10.3).
 

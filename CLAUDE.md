@@ -468,6 +468,8 @@ for each sampled training view, pose all parts with that configuration's `part_T
     **Floaters (2026-12-05):** `recon.py` therefore does its own reset (`opacity_reset`, to 0.01) and removes every
     Gaussian whose centre leaves its part's box of observed surface points + `bounds_margin` (5 mm) (table Gaussians
     floating above the table top). `evaluate` reports `floater_px` (`recon.floater_mask`).
+    Measured 2026-12-06 (progress.md B4): both on (the defaults) → 0 floater px in base_camera, same PSNR, 40% fewer
+    Gaussians (≈ 0.8M), 20 min on CHTC.
 
 Uses:
 1. **Asset mode (sim, built once per task):** R = 8 configurations: robot = rest + U(±0.6) per arm joint (clipped
