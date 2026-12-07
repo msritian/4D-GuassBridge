@@ -289,7 +289,8 @@ the policy meets in evaluation. Fix to try: export by closed-loop re-simulation 
 (seeds 31000–31004) vs ManiSkill's conversion of the same seeds: same lengths, qpos within 0.014 rad, TCP 1.0 mm,
 actions within ~6% (mean |diff| 0.003 vs |a| 0.05), grasp flag identical. `tests/test_export.py` passes; local DP
 smoke passes. Validation rerun with it: `chtc/dp_mix.sub` (tags P100rs, V100rs), cluster 9290523, all 12 exit 0
-(2026-12-06/07; outputs `dp_runs/dp_canon_pick_{P,V}100rs_*`, copies in `data/a6/runs/`).
+(2026-12-06/07; outputs `dp_runs/dp_canon_pick_{P,V}100rs_*`, copies in `data/a6/runs/`). Published with the new
+demos and the gap-ablation runs as GitHub release **`data-a6-v1`** (`gh release download data-a6-v1 -p 'PickCube-v1_*'`).
 
 **Final A6 result** (peak `success_once` over 7 evals 0–30k, 100 episodes each; mean ± std over seeds 1–3):
 
