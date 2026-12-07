@@ -1,0 +1,15 @@
+10 1 100 none M100_none
+10 1 100 labels M100_labels
+10 1 100 qvel M100_qvel
+10 1 100 grasp M100_grasp
+10 1 100 labels+qvel+grasp M100_all
+10 2 100 none M100_none
+10 2 100 labels M100_labels
+10 2 100 qvel M100_qvel
+10 2 100 grasp M100_grasp
+10 2 100 labels+qvel+grasp M100_all
+10 3 100 none M100_none
+10 3 100 labels M100_labels
+10 3 100 qvel M100_qvel
+10 3 100 grasp M100_grasp
+10 3 100 labels+qvel+grasp M100_all

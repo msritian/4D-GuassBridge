@@ -646,6 +646,16 @@ Write a ManiSkill-format h5 (`traj_i` groups) + JSON, control mode `pd_joint_pos
   `reset_kwargs.seed`, `control_mode`, `elapsed_steps`.
 **Acceptance test:** DP's `load_demo_dataset` + `reorder_keys` load a mixed real+generated file without error and
 the state/rgb shapes equal those of a real demo replayed with `-o rgb`.
+**As built (A6, 2026-12-06, `export/maniskill_h5.py`, `scripts/export_dp.py`): `pd_ee_delta_pos`, not
+`pd_joint_pos`** (DP's control mode since A5), and **re-simulated**: every motion is driven through ManiSkill under
+`pd_ee_delta_pos` from `env.reset(seed)` (each step aims at the motion's TCP 2.5 steps ahead of where the arm is;
+the PD arm lags its target ~1.5 steps), and the file stores the simulator's own observations and the actions
+applied, as ManiSkill's `replay_trajectory -c pd_ee_delta_pos` does. Motions whose re-simulation fails the task are
+dropped (a physics filter for generated data). `--render gs` replaces the rgb with our Gaussians rendering the
+simulated states. Why: exporting the motion's own states with computed labels/velocities/grasp flag lost ~40
+points of DP success vs ManiSkill's conversion of the same demos; ~30 of them came from the states themselves
+(progress.md A6 gap ablation). Re-simulated demos match ManiSkill's conversion within 0.014 rad / 1 mm.
+Mixing: ManiSkill's `merge_trajectories` in `chtc/dp_train.sh` (`GEN=…`), real demos first.
 To mix datasets, concatenate groups into one h5 (renumber `traj_i`, merge JSON) — DP takes one `--demo-path`.
 
 ---

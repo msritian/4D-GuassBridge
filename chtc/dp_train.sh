@@ -6,7 +6,8 @@
 #   dp_inputs/StackCube-v1_raw_policy_canon.tar) | official (ManiSkill's motion-planning demos, downloaded in the job);
 #   CTRL=pd_joint_pos (default) | pd_ee_delta_pos (converted by replay; ManiSkill's own StackCube rgb setting);
 #   TASK=StackCube-v1 (default) | PickCube-v1 (canon: <TASK>_raw_policy_canon.tar); SFX: name suffix (e.g. _pick);
-#   MAXSTEPS=400 (default): eval episode length (ManiSkill: ~2x the mean demo length).
+#   MAXSTEPS=400 (default): eval episode length (ManiSkill: ~2x the mean demo length);
+#   GEN, GEN_M, GEN_GLOB, RENDER, ASSETS: add exported demos (A6, step 1b below).
 # Output: dp_<DEMOS>_<CTRL>_R<N>_s<seed>.tar = runs/<exp> (tensorboard, checkpoints) + GPU memory samples; logs in .out.
 set -euo pipefail
 n=$1 seed=$2 iters=$3
@@ -39,6 +40,45 @@ else  # conversion re-simulates and drops failed demos: replay extra, DP takes t
 fi
 python -m mani_skill.trajectory.replay_trajectory --traj-path demos/real.h5 -b physx_cpu -o rgb -c "$ctrl" \
     --save-traj "${replay[@]}" -n "$(( n < cpus ? n : cpus ))"
+demo_path=demos/real.rgb.$ctrl.physx_cpu.h5 num=$n
+
+# 1b. A6 (R-N + M added demos): GEN = tar of Episode npz files (first GEN_M files matching GEN_GLOB, sorted), exported
+#     by scripts/export_dp.py (needs chtc/code.tar) with RENDER=sim (ManiSkill images) | gs (our Gaussians, ASSETS =
+#     tar holding scene.splats.pt, background.pt, scene.json). Or (gap ablation) EXTRA = tar of raw planner shards,
+#     converted by ManiSkill like the real demos, then SWAP = comma list of fields our exporter computes instead
+#     (scripts/swap_dp.py: labels+qvel+grasp, any subset; none = ManiSkill's conversion as is). Merged after the first N real
+#     demos: DP takes N + M.
+if [ -n "${GEN:-}${EXTRA:-}" ]; then
+    mkdir -p code gen assets extra && tar -xf code.tar -C code
+    export PYTHONPATH=$PWD/code/src
+    if [ -n "${GEN:-}" ]; then
+        tar -xf "$GEN" -C gen
+        [ "${RENDER:-sim}" = gs ] && tar -xf "$ASSETS" -C assets
+        python code/scripts/export_dp.py --count "$GEN_M" --render "${RENDER:-sim}" \
+            --episodes "$(dirname "$(find gen -name '*.npz' | head -1)")" --glob "${GEN_GLOB:-*.npz}" \
+            --assets assets --template "${demo_path%.h5}.json" --out demos/gen.h5
+    else
+        tar -xf "$EXTRA" -C extra
+        python -c "import glob; from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
+m('extra/raw.h5', sorted(glob.glob('extra/**/*_[0-9]*.h5', recursive=True)))"
+        python -m mani_skill.trajectory.replay_trajectory --traj-path extra/raw.h5 -b physx_cpu -o rgb -c "$ctrl" \
+            --save-traj --use-first-env-state --count "$((GEN_M + 10))" -n "$cpus"
+        python code/scripts/swap_dp.py --src "extra/raw.rgb.$ctrl.physx_cpu.h5" --count "$GEN_M" \
+            --swap "${SWAP:-}" --out demos/gen.h5
+    fi
+    python - "$n" "${demo_path%.h5}" <<'EOF'
+import json, os, sys
+from mani_skill.trajectory.merge_trajectory import merge_trajectories
+n, src = int(sys.argv[1]), sys.argv[2]
+d = json.load(open(src + ".json"))
+assert len(d["episodes"]) >= n, f"only {len(d['episodes'])} real demos converted"
+d["episodes"] = d["episodes"][:n]  # conversion replays N + 10 (failures dropped): keep exactly the first N
+json.dump(d, open("demos/real_n.json", "w"))
+os.symlink(os.path.abspath(src + ".h5"), "demos/real_n.h5")
+merge_trajectories("demos/mix.h5", ["demos/real_n.h5", "demos/gen.h5"])
+EOF
+    demo_path=demos/mix.h5 num=$((n + GEN_M))
+fi
 
 # 2. Run a patched copy of ManiSkill v3.0.1's train_rgbd.py:
 #    a. eval envs get render_backend="sapien_cpu" (default "gpu" crashes on nodes without NVIDIA Vulkan, S0.3);
@@ -79,8 +119,8 @@ for old, new in patches[:1] if os.environ.get("PATCH") == "stock" else patches:
     s = s.replace(old, new)
 open("train_rgbd.py", "w").write(s)
 EOF
-python train_rgbd.py --env-id "$task" --demo-path "demos/real.rgb.$ctrl.physx_cpu.h5" \
-    --control-mode "$ctrl" --sim-backend physx_cpu --obs-mode rgb --num-demos "$n" --seed "$seed" \
+python train_rgbd.py --env-id "$task" --demo-path "$demo_path" \
+    --control-mode "$ctrl" --sim-backend physx_cpu --obs-mode rgb --num-demos "$num" --seed "$seed" \
     --total-iters "$iters" --max-episode-steps "${MAXSTEPS:-400}" --no-capture-video --exp-name "$exp" "$@"
 
 kill %1 || true
