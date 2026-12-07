@@ -477,10 +477,20 @@ On those states (10 demos): our labels ≈ ManiSkill's (corr 0.997, mean |diff| 
 (central differences, which see the next state) is 19% larger than the simulator's (corr 0.982); the grasp flag
 differs on 0.9% of steps. "none" vs our export = the whole gap; "all three" vs our export = what the motion itself
 (joint-position planner run vs ManiSkill's ee re-simulation) adds.
-Seed 1 (peak `success_once`; seed 2: none 90%, the other four still queued on 2026-12-07; seed 3 cancelled, two seeds
-are enough for a diagnosis the re-simulated export already acted on): none **93%**, labels 82%, qvel 88%, grasp 90%, all three **82%**
-vs our full export 53% (P-100, s1). The fields together cost ~11 points; the other ~30 come from the **states
-themselves**: our export keeps the planner's joint-position run, ManiSkill re-simulates the demo under ee control,
+Results (peak `success_once`; seeds 1–2, seed 3 cancelled: two seeds are enough for a diagnosis the re-simulated
+export already acted on; all 10 runs in release `data-a6-v1`):
+
+| Fields swapped in | s1 | s2 | mean |
+|---|---|---|---|
+| none (ManiSkill's conversion) | 93% | 90% | **91.5%** |
+| labels | 82% | 84% | 83.0% |
+| qvel | 88% | 91% | 89.5% |
+| grasp | 90% | 86% | 88.0% |
+| all three | 82% | 84% | **83.0%** |
+| our kinematic export (P-100, R-10) | 53% | 47% | **50.0%** |
+
+The fields together cost ~9 points (mostly the labels; qvel and grasp are within noise); the other ~33 come from the
+**states themselves**: our export keeps the planner's joint-position run, ManiSkill re-simulates the demo under ee control,
 so its states (joint configurations, TCP orientation drift under a position-only controller, contacts) are the ones
 the policy meets in evaluation. Fix to try: export by closed-loop re-simulation under `pd_ee_delta_pos` (the
 `--check` loop), recording the simulated states and the actions actually applied, then render those states.
