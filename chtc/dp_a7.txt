@@ -1,0 +1,12 @@
+50 1 100 dp_inputs/PickCube-v1_episodes_policy_canon_new.tar *.npz P100rs
+50 1 100 https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/PickCube-v1_episodes_train.tar *_00.npz V100rs
+50 2 100 dp_inputs/PickCube-v1_episodes_policy_canon_new.tar *.npz P100rs
+50 2 100 https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/PickCube-v1_episodes_train.tar *_00.npz V100rs
+50 3 100 dp_inputs/PickCube-v1_episodes_policy_canon_new.tar *.npz P100rs
+50 3 100 https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/PickCube-v1_episodes_train.tar *_00.npz V100rs
+10 1 300 dp_inputs/PickCube-v1_episodes_policy_canon_m300.tar *.npz P300rs
+10 2 300 dp_inputs/PickCube-v1_episodes_policy_canon_m300.tar *.npz P300rs
+10 3 300 dp_inputs/PickCube-v1_episodes_policy_canon_m300.tar *.npz P300rs
+25 1 300 dp_inputs/PickCube-v1_episodes_policy_canon_m300.tar *.npz P300rs
+25 2 300 dp_inputs/PickCube-v1_episodes_policy_canon_m300.tar *.npz P300rs
+25 3 300 dp_inputs/PickCube-v1_episodes_policy_canon_m300.tar *.npz P300rs

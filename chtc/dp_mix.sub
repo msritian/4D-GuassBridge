@@ -3,6 +3,7 @@
 # every 5k). gentar: Episode npz tar, either dp_inputs/PickCube-v1_episodes_policy_canon_new.tar (canonical, seeds
 # 31000-31299) or release data-a4-v1's PickCube train split (varied knobs; glob '*_00.npz' = ref 0 of seeds 0-99).
 # On the submit node:  git archive -o chtc/code.tar HEAD && mkdir -p dp_runs logs && condor_submit chtc/dp_mix.sub
+# Another queue file: condor_submit chtc/dp_mix.sub list=chtc/dp_a7.txt (A7 control arms).
 # RENDER=sim (ManiSkill images). The gs arm (our Gaussians) adds RENDER=gs ASSETS=<tar> and the asset tar as input.
 universe                = container
 container_image         = docker://bejuzb0/gaussbridge:0.3
@@ -25,4 +26,4 @@ request_disk            = 20GB
 log                     = logs/dp_$(Cluster).log
 output                  = logs/dp_$(Cluster).$(Process).out
 error                   = logs/dp_$(Cluster).$(Process).err
-queue n, seed, m, gentar, glob, tag from chtc/dp_mix.txt
+queue n, seed, m, gentar, glob, tag from $(list:chtc/dp_mix.txt)
