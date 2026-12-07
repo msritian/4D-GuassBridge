@@ -68,7 +68,7 @@ Status legend: todo · in progress · blocked · done
 - Train `train_rgbd.py` (rgb, pd_joint_pos, `--max_episode_steps 400`, N ∈ {10, 25, 50}, 3 seeds) on StackCube.
 - Acceptance: success-rate curve for R-N (this is the reference line of the main result). Record GPU memory used.
 
-### A6 DP exporter for generated data — deps B5, C6 — owner: Aditya — Status: in progress (2026-12-06), `export/maniskill_h5.py`, `scripts/export_dp.py`; pd_ee_delta_pos labels with a 2.5-step lead, see progress.md A6
+### A6 DP exporter for generated data — deps B5, C6 — owner: Aditya — Status: done (2026-12-07), `export/maniskill_h5.py`, `scripts/export_dp.py`; motions re-simulated under pd_ee_delta_pos; acceptance met (merged file loads, DP trains; validation: R-10 + 100 exported canonical = 81%, ≈ R-100). gs arm waits for B4 assets; see progress.md A6
 - `export/maniskill_h5.py` per §9 (agent qpos/qvel, extra keys per task, rgb per policy camera, sensor_param, JSON
   from a real file); `scripts/merge_h5.py` to concatenate real + generated.
 - Acceptance: DP `load_demo_dataset` + `reorder_keys` load a merged file; shapes equal a real replayed demo;
