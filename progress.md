@@ -283,6 +283,11 @@ so its states (joint configurations, TCP orientation drift under a position-only
 the policy meets in evaluation. Fix to try: export by closed-loop re-simulation under `pd_ee_delta_pos` (the
 `--check` loop), recording the simulated states and the actions actually applied, then render those states.
 
+**Re-simulated export (2026-12-06, `maniskill_h5.resimulate`, replaces the kinematic export):** 5 canonical demos
+(seeds 31000–31004) vs ManiSkill's conversion of the same seeds: same lengths, qpos within 0.014 rad, TCP 1.0 mm,
+actions within ~6% (mean |diff| 0.003 vs |a| 0.05), grasp flag identical. `tests/test_export.py` passes; local DP
+smoke passes. Validation rerun with it: `chtc/dp_mix.sub` (tags P100rs, V100rs).
+
 ## A5 — Diffusion Policy baseline (done, 2026-12-05)
 
 **Job** (`chtc/dp_train.sub`, one GPU job per line of `chtc/dp_train.txt`: N ∈ {10, 25, 50} × seeds {1, 2, 3},

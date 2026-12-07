@@ -56,7 +56,7 @@ if [ -n "${GEN:-}${EXTRA:-}" ]; then
         [ "${RENDER:-sim}" = gs ] && tar -xf "$ASSETS" -C assets
         python code/scripts/export_dp.py --count "$GEN_M" --render "${RENDER:-sim}" \
             --episodes "$(dirname "$(find gen -name '*.npz' | head -1)")" --glob "${GEN_GLOB:-*.npz}" \
-            --assets assets --template "${demo_path%.h5}.json" --out demos/gen.h5 --check
+            --assets assets --template "${demo_path%.h5}.json" --out demos/gen.h5
     else
         tar -xf "$EXTRA" -C extra
         python -c "import glob; from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \

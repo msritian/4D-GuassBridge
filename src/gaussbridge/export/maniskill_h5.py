@@ -1,6 +1,7 @@
 """A6: Episodes (planner demos or generated motions) -> ManiSkill-format Diffusion Policy demos (h5 + json) with
-pd_ee_delta_pos actions and rgb from any renderer (CLAUDE.md §9). Same keys, shapes and dtypes as a demo converted by
-`replay_trajectory -o rgb -c pd_ee_delta_pos` (env_states left out: DP doesn't read them)."""
+pd_ee_delta_pos actions, re-simulated like ManiSkill's own conversion, rgb from any renderer (CLAUDE.md §9). Same keys,
+shapes and dtypes as a demo converted by `replay_trajectory -o rgb -c pd_ee_delta_pos` (env_states left out: DP
+doesn't read them)."""
 import json
 
 import h5py
@@ -10,9 +11,9 @@ import torch
 from gaussbridge import geometry as G
 
 EE_DELTA_LIMIT = 0.1  # m: Panda pd_ee_delta_pos pos_lower/upper (ManiSkill v3.0.1), action 1 = 10 cm
-# Look-ahead of the labels in control steps: the PD-controlled arm lags its target by ~1.5 steps. Calibrated by
+# Look-ahead of the re-simulation in control steps: the PD-controlled arm lags its target by ~1.5 steps. Calibrated by
 # closed-loop replay of 20 canonical PickCube demos (A6, progress.md): 2.5 keeps the simulated TCP 0.9 mm from the
-# demo on average (1: 7.3 mm, 4: 6.8 mm; all 20/20 succeed) and matches ManiSkill's own label size.
+# motion on average (1: 7.3 mm, 4: 6.8 mm; all 20/20 succeed) and matches ManiSkill's own label size.
 LEAD = 2.5
 
 
@@ -22,18 +23,6 @@ def lead_positions(p, lead):
     return np.stack([np.interp(t, np.arange(len(p)), p[:, i]) for i in range(3)], 1)
 
 
-def ee_delta_actions(ep, fk, lead=LEAD):
-    """pd_ee_delta_pos actions [L, 4]: TCP displacement from state t to time t + lead (fractional, clamped at the end)
-    in the robot root frame, normalised by EE_DELTA_LIMIT and clipped to [-1, 1], + gripper command. The controller
-    targets measured TCP + delta and the arm covers only part of that per step (PD lag), so the label leads."""
-    T = fk.tcp_pose(ep.robot_qpos, ep.base_pose).double().numpy()  # [L+1, 4, 4] world
-    R_base = G.pose7_to_matrix(torch.as_tensor(ep.base_pose, dtype=torch.float64)).numpy()[:3, :3]
-    p = T[:, :3, 3]
-    d = (lead_positions(p, lead) - p[:-1]) @ R_base  # world displacement -> root frame (row-vector form of R^T d)
-    arm = np.clip(d / EE_DELTA_LIMIT, -1, 1)
-    return np.concatenate([arm, ep.gripper_cmd[:-1, None]], 1).astype(np.float32)
-
-
 def to_numpy(obs):
     """Nested ManiSkill obs (torch, batch of 1) -> nested numpy without the batch dimension."""
     if isinstance(obs, dict):
@@ -41,36 +30,46 @@ def to_numpy(obs):
     return obs[0].cpu().numpy()
 
 
-def episode_obs(ep, fk, obs0, rgb):
-    """Observations [L+1, ...] in the layout of `obs0` (the env's obs after reset(seed), from to_numpy).
-    agent: qpos from the episode, qvel by central differences; extra: tcp_pose (FK), is_grasped (§5 attached rule),
-    goal_pos (constant, from obs0); sensor_param: fixed cameras repeated; sensor_data rgb = `rgb`
-    {uid: u8 [L+1,H,W,3]}."""
-    n = len(ep.robot_qpos)
-    qpos = ep.robot_qpos.astype(np.float32)
-    extra = {}
-    for k, v in obs0["extra"].items():
-        if k == "tcp_pose":
-            x = G.matrix_to_pose7(fk.tcp_pose(qpos, ep.base_pose)).numpy()
-        elif k == "is_grasped":
-            x = ep.attached.any(1)
-        elif k == "goal_pos":
-            x = np.repeat(v[None], n, 0)
-        else:
-            raise KeyError(f"no rule for extra obs {k!r}")
-        extra[k] = x.astype(v.dtype)
-    for uid, p in obs0["sensor_param"].items():
-        if uid not in rgb:
-            raise KeyError(f"no frames for camera {uid!r}")
-        if "hand" in uid:  # ponytail: fixed cameras only (PickCube); a hand camera's params follow FK per step
-            raise NotImplementedError("moving cameras")
-    return {
-        "agent": {"qpos": qpos, "qvel": np.gradient(qpos, 1 / ep.control_freq, axis=0).astype(np.float32)},
-        "extra": extra,
-        "sensor_param": {uid: {k: np.repeat(v[None], n, 0) for k, v in p.items()}
-                         for uid, p in obs0["sensor_param"].items()},
-        "sensor_data": {uid: {"rgb": np.asarray(rgb[uid], dtype=np.uint8)} for uid in obs0["sensor_param"]},
-    }
+def _stack(obs):
+    return {k: _stack([o[k] for o in obs]) for k in obs[0]} if isinstance(obs[0], dict) else np.stack(obs)
+
+
+def resimulate(env, ep, fk, hold=10):
+    """Drive the simulator along an Episode's motion under pd_ee_delta_pos, as ManiSkill converts demos: from
+    env.reset(seed), each step aims at the motion's TCP LEAD steps ahead of where the arm is, with the motion's
+    gripper command; after the last step, hold the end pose until success (at most `hold` steps).
+    env: obs_mode="rgb", control_mode="pd_ee_delta_pos". Returns (actions [T,4] as applied, obs [T+1,...] = the env's
+    own observations, the simulated Episode (for rendering), task success). The states are the simulator's, so they
+    are the ones a policy meets in evaluation (A6: training on the motion's own states cost ~30 points)."""
+    from gaussbridge.sim.extract import attached_mask
+    from gaussbridge.trajectory import Episode
+    u = env.unwrapped
+    obs = [to_numpy(env.reset(seed=ep.meta["seed"])[0])]
+    err = np.abs(obs[0]["agent"]["qpos"] - ep.robot_qpos[0]).max()
+    if err > 1e-3:  # generated motions start from reset(seed) too; anything else means a wrong seed
+        raise ValueError(f"seed {ep.meta['seed']}: start qpos differs from reset(seed) by {err:.4f} rad")
+    p = fk.tcp_pose(ep.robot_qpos, ep.base_pose)[:, :3, 3].double().numpy()
+    R_base = G.pose7_to_matrix(torch.as_tensor(ep.base_pose, dtype=torch.float64)).numpy()[:3, :3]
+    tgt, L = lead_positions(p, LEAD), len(p) - 1
+
+    def objs():
+        return np.stack([getattr(u, n).pose.raw_pose[0].numpy() for n in ep.obj_names])
+
+    acts, obj, tcp = [], [objs()], [u.agent.tcp.pose.p[0].numpy()]
+    for t in range(L + hold):
+        d = ((tgt[t] if t < L else p[-1]) - tcp[-1]) @ R_base  # world -> root frame
+        a = np.r_[np.clip(d / EE_DELTA_LIMIT, -1, 1), ep.gripper_cmd[min(t, L - 1)]].astype(np.float32)
+        o, _, _, _, info = env.step(a)
+        acts.append(a), obs.append(to_numpy(o)), obj.append(objs()), tcp.append(u.agent.tcp.pose.p[0].numpy())
+        if t >= L - 1 and info["success"].item():
+            break
+    acts, obs = np.stack(acts), _stack(obs)
+    qpos, grip = obs["agent"]["qpos"], np.r_[acts[:, -1], acts[-1, -1]]
+    obj, tcp = np.stack(obj).astype(np.float32), np.stack(tcp)
+    sim_ep = Episode(qpos, grip.astype(np.float32), obj, attached_mask(grip, qpos[:, 7], obj[..., :3], tcp),
+                     ep.base_pose, ep.obj_names, {**ep.meta, "source": f"resim:{ep.meta.get('source', '')}"},
+                     ep.control_freq)
+    return acts, obs, sim_ep, bool(info["success"].item())
 
 
 def _write(group, d):

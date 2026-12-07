@@ -1,4 +1,4 @@
-# A6 validation (progress.md A6): R-N real canonical PickCube demos + M exported planner demos, one GPU job per line
+# A6 validation (progress.md A6): R-N real canonical PickCube demos + M exported (re-simulated) planner demos, one GPU job per line
 # of chtc/dp_mix.txt (n seed m gentar glob tag). Same training as dp_train.sub (30k iterations, 100-episode evals
 # every 5k). gentar: Episode npz tar, either dp_inputs/PickCube-v1_episodes_policy_canon_new.tar (canonical, seeds
 # 31000-31299) or release data-a4-v1's PickCube train split (varied knobs; glob '*_00.npz' = ref 0 of seeds 0-99).
