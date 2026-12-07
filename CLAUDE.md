@@ -117,6 +117,10 @@ python -m mani_skill.examples.demo_random_action -e StackCube-v1   # smoke test 
 * **GPU nodes:** install `libvulkan1` and the NVIDIA ICD files (copy from ManiSkill's `docker/` folder):
   `/usr/share/vulkan/icd.d/nvidia_icd.json`, `/usr/share/glvnd/egl_vendor.d/10_nvidia.json`,
   `/etc/vulkan/implicit_layer.d/nvidia_layers.json` (needed on A100). Container env: `NVIDIA_DRIVER_CAPABILITIES=all`.
+  **CHTC (verified 2026-12-03):** most GPU nodes we got (L40S gpu4006, H200 gpu5000) mount NVIDIA's compute libraries
+  but not its graphics ones, so Vulkan sees only lavapipe, and ManiSkill's default `render_backend="gpu"` crashes
+  ("Failed to find a supported physical device cuda:0") whenever torch sees CUDA. In GPU jobs create envs with
+  `render_backend="sapien_cpu"` (NVIDIA Vulkan where mounted, else lavapipe ≈ 0.11 s per StackCube step).
 * **CPU-only nodes / laptops:** `apt-get install mesa-vulkan-drivers libvulkan1` (lavapipe), then
   `export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json` and create envs with
   `render_backend="sapien_cpu"`. Verified: motion planning, state extraction and small captures work this way.
@@ -157,13 +161,23 @@ JSON contents for the three NVIDIA files (from ManiSkill `docker/`):
 `nvidia_layers.json` = the `VK_LAYER_NV_optimus` layer file in ManiSkill `docker/nvidia_layers.json`.
 Push with a **new tag per change** (`<dockerhub_user>/gaussbridge:0.1`, `0.2`, …). Never use `latest` (CHTC caches).
 Recommended: build from source with the arch list so jobs don't JIT-compile gsplat each time.
+**As built (S0.3, 2026-12-03): `bejuzb0/gaussbridge:0.2`, `docker/Dockerfile.gpu`.** Differs from the sketch above:
+gsplat is compiled in a `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` stage and copied in as a wheel; the runtime base
+is Debian trixie (same as `Dockerfile.cpu`, Mesa 25 lavapipe); it also holds the ManiSkill v3.0.1 Diffusion Policy
+baseline at `/opt/ManiSkill/examples/baselines/diffusion_policy`. Builds on an M3 Mac (x86 emulation) in ~16 min.
+**`0.3` (A5, 2026-12-03)** = `0.2` + `gymnasium==0.29.1` (DP's evaluation needs it, §5); use `0.3`.
 
 ### 3.5 Compute: CHTC (UW–Madison) + Colab
+
+We use CHTC's **HTC system (HTCondor)**. CHTC's separate HPC cluster (Slurm) is not for this project: it has no GPUs,
+allows 10 running jobs per user, and is reserved for multi-node MPI work (CHTC HPC overview, checked 2026-11-13).
 
 Verified from CHTC docs (2026):
 * Submit file basics: `universe = container`, `container_image = docker://<user>/gaussbridge:0.3`,
   `request_gpus = 1`, `+WantGPULab = true`, `+GPUJobLength = "short"` (12 h) | `"medium"` (24 h, default) | `"long"` (7 days),
   `gpus_minimum_memory = 40000` (MB), `gpus_minimum_capability = 8.0`, `+is_resumable = true` (backfill; jobs < 4–6 h or checkpointing).
+  **Always add `gpus_maximum_capability = 9.0`:** the GPU Lab has Blackwell GPUs (capability 12.0, e.g. RTX PRO 6000)
+  and torch 2.5.1 / our gsplat build have no kernels for them (verified 2026-12-03).
 * Per-user GPU limits: short ≤ 2/3 of GPU Lab GPUs, medium ≤ 1/3, long ≤ 4 GPUs. Three accounts = 3× quota.
 * GPU Lab (open capacity): H200 141 GB, H100 80 GB, A100 80/40 GB, L40/L40S 44 GB, RTX PRO 6000 94 GB, … L40S are
   plentiful and fine for rendering and model training.
@@ -184,6 +198,9 @@ Verified from CHTC docs (2026):
   `Requirements = (Target.HasCHTCStaging == true)`. Output: `transfer_output_remaps = "out.tar = file:///staging/s/smittal39/out.tar"`.
   **Few big files** (tar shards), never thousands of small files. Upload/download via `transfer.chtc.wisc.edu`.
   Submit only from `/home`. Ask CHTC for a **group staging dir** so all three accounts share data.
+  The letter subdirectory is new since 2026-06-15 (old `/staging/<netid>` paths are gone); submit files can use
+  `$ENV(STAGING)` instead of hard-coding it. Planner data jobs (`chtc/gen_demos.sub`) return their ~30 MB shards to
+  the submit directory and need no staging; see progress.md "S0.3".
 * CPU jobs (planner data generation) start much faster than GPU jobs: use them.
 * Colab Pro: notebooks for visualisation and quick GPU debugging only (sessions die; no long training).
 
@@ -202,6 +219,7 @@ request_gpus = 1
 +WantGPULab = true
 +GPUJobLength = "short"
 gpus_minimum_memory = 40000
+gpus_maximum_capability = 9.0
 +is_resumable = true
 request_cpus = 8
 request_memory = 48GB
@@ -278,7 +296,9 @@ Motion planner (`mani_skill/examples/motionplanning/panda/`)
 * Grasp construction: `compute_grasp_info_by_obb(get_actor_obb(actor), approaching=[0,0,-1], target_closing=tcp_y, depth=0.025)`
   then `agent.build_grasp_pose(approaching, closing, center)`.
 * Measured: official StackCube demos are 94–108 steps (~5 s); our randomised demos 150–260 steps (7–13 s);
-  planning ≈ 0.5 s per trajectory on one CPU core; ~80–100 % of attempts succeed.
+  planning ≈ 0.5 s per trajectory on one CPU core. Full A4 run (2026-11-21): 0.92 (StackCube) / 0.96 (PickCube) of
+  attempts succeed; ≈ 1.5 s per saved demo on a CHTC CPU core incl. simulation; ~1% of demos take a very long joint
+  path (> 12 rad, up to 2,956 steps), kept and listed in progress.md (A4).
 
 Grasp ("attached") facts from demos
 * While holding a 4 cm cube the finger joint reads ≈ 0.0183 m and the cube centre stays within 5 mm of the TCP
@@ -311,6 +331,17 @@ Diffusion Policy baseline (`examples/baselines/diffusion_policy/`, clone ManiSki
 * `train_rgbd.py --env-id StackCube-v1 --demo-path X.h5 --control-mode pd_joint_pos --sim-backend physx_cpu
   --num-demos N --max_episode_steps 400 --total_iters 100000 --obs-mode rgb` (defaults `obs_horizon=2`,
   `act_horizon=8`, `pred_horizon=16`; images assumed 128×128).
+* **v3.0.1's `train_rgbd.py` does not run `pd_joint_pos` as shipped (found in A5, 2026-12-03):** the dataset raises
+  `NotImplementedError` for non-delta control modes, and the agent asserts the action space is [−1, 1] (DDPM clips
+  samples there; our arm targets are radians). `chtc/dp_train.sh` runs a patched copy: pad after a trajectory with
+  its last action, map actions to [−1, 1] by the training data's min/max (+5% margin) for the loss and back in
+  `get_action`, and eval envs with `render_backend="sapien_cpu"`. Its `evaluate()` needs **gymnasium 0.29.x**
+  (reads `info["final_info"]`, gone in 1.x): pinned in image `0.3`. It cannot resume from a checkpoint.
+* **Use `pd_ee_delta_pos` for DP (A5 control runs, 2026-12-03):** with 50 demos × 30k iterations, `pd_joint_pos`
+  never stacked (ManiSkill's own demos or ours); `pd_ee_delta_pos` did (ManiSkill's StackCube rgb setting).
+  `dp_train.sh` converts demos with `replay_trajectory --use-first-env-state -c pd_ee_delta_pos`. Varied demos
+  (4 grasp yaws, random heights/speeds) are hard for DP at small N: policy demos use fixed planner knobs
+  (`gen_demos.py --canonical`, split `policy_canon`).
 * Loader reads h5 `obs` and `actions`, reorders `obs` keys to the env observation space, so **the h5 must contain
   `obs/agent/{qpos,qvel}`, `obs/extra/<task keys>`, `obs/sensor_data/<cam>/rgb`, `obs/sensor_param/<cam>/{extrinsic_cv,
   cam2world_gl,intrinsic_cv}`** for every camera in the env. State = concat(agent values, extra values);
@@ -401,6 +432,11 @@ Extraction: `robot_qpos = env_states/articulations/<uid>[:, 13:22]`, `base_pose 
 ### 6.4 Scene conditioning
 * **Shape tokens:** per object, P = 512 canonical-frame points `[xyz, rgb]` = centres + base colour of that object's
   Gaussians (opacity > 0.5). Before Gaussians exist, use analytic box-surface samples (half 0.02, red/green).
+  **Changed in B4 (2026-11-13): use `gs.render.surface_points`** (render the part alone from 32 directions,
+  back-project pixels with α > 0.5, colour = rendered base colour). Reconstruction makes each cube a shell of faint
+  surface Gaussians around large opaque interior blobs, so opaque centres only reach ±0.013 m on a ±0.02 m cube;
+  rendered-surface samples reach a median 0.019 m. Files: `assets/<env>/<obj>.points.npy` (StackCube copies in
+  `artifacts/assets/`). **C6: fit collision spheres to these points, not to Gaussian centres** (same bias).
 * **Height map:** 64×64 over x,y ∈ [−0.4, 0.4] m of the **static** background (table) from background Gaussians or
   sim; constant (flat) for v1 tasks, kept for generality. **Not built in v1 (decision 2026-11-12, Shivam):** a
   constant input carries no information, so C3 has no height-map encoder; the context is a token list, so one can be
@@ -441,6 +477,30 @@ for each sampled training view, pose all parts with that configuration's `part_T
 * Densify with `DefaultStrategy` (`scene_scale=1.0`, refine 500→5000 every 100, opacity reset 3000), 7k iterations,
   1 view per iteration. Expected: a few minutes on one A100/L40S.
 * Optional `refine_poses`: learnable se(3) delta per (config, part), lr 1e-4, config 0 fixed (real captures).
+* **As built (B4, 2026-11-12, `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`):** changes vs the plan above:
+  * **Far ground + sky = `EnvMap`**, an equirectangular texture over world ray direction (512 elevation × 128 azimuth
+    rows/cols, wraps at ±180°) composited behind the splats (`render(..., env=)`: `rgb + (1 − α)·env(ray)`).
+    The ground is an untextured-looking grey (mean (108,112,120)/255, std ≈ 5) under world-fixed lights, so far
+    away its colour depends on direction only; above the horizon the sky is black. Ground pixels farther than
+    `ground_radius` = 2.5 m (horizontal, from (−0.15, 0)) are relabelled "ignore" and left to the EnvMap; the cut
+    is in world space, not camera depth, so every camera agrees which ground points are Gaussians. Saved as
+    `assets/<env>/background.pt`; B5 must pass it to `render`.
+  * **Init from all training configurations**, not one: ≤ 512 random pixels per (view, part), then ≤ 20k per part;
+    normals from depth (central differences, oriented to the camera) for `"lit"`; albedo divides by the shading at
+    the pose each point was seen in (`init_from_points(point_R=...)`).
+  * **Losses:** `0.8·L1 + 0.2·(1−SSIM) + 1.0·|D − D_gt| + 0.05·CE + 0.1·|α − fg|`. Depth weight 1.0 (not 0.1:
+    L1 in metres is ~1e-3, so 0.1 made it vanish); added a foreground-mask term (α → 1 on labelled pixels, 0 on
+    sky/far ground). CE is on alpha-normalised one-hot label features.
+  * `color_mode="lit"`, SH residual degree 1; **lights fixed** at ManiSkill's exact values (learning them only adds an
+    albedo-scale ambiguity). Views: policy cameras sampled with p = 0.25, ring views otherwise, invalid views skipped.
+  * 30k iterations, gsplat trainer learning rates, `DefaultStrategy` refine 500→15k every 100.
+    **gsplat 1.5.3 never resets opacities:** `step % reset_every == 0 & step > 0` parses as a chained comparison
+    ending in `0 > 0`, so `reset_every` only affects the "prune too big" rule.
+    **Floaters (2026-12-05):** `recon.py` therefore does its own reset (`opacity_reset`, to 0.01) and removes every
+    Gaussian whose centre leaves its part's box of observed surface points + `bounds_margin` (5 mm) (table Gaussians
+    floating above the table top). `evaluate` reports `floater_px` (`recon.floater_mask`).
+    Measured 2026-12-06 (progress.md B4): both on (the defaults) → 0 floater px in base_camera, same PSNR, 40% fewer
+    Gaussians (≈ 0.8M), 20 min on CHTC.
 
 Uses:
 1. **Asset mode (sim, built once per task):** R = 8 configurations: robot = rest + U(±0.6) per arm joint (clipped
@@ -502,6 +562,12 @@ Outputs per frame and camera:
   projection; visibility = |projected depth − rendered depth| < 1 cm;
 * cameras: `base_camera` (fixed, from `sensor_param`), `hand_camera` = `viewmat(FK(qpos_t)[camera_link])` (§4),
   plus optional jittered/novel cameras for augmentation.
+**As built (B5, 2026-12-05):** `gs.render.render_episode(splats, load_scene(<assets>/scene.json), episode, env)` →
+`{cam: {"rgb" u8 [T,H,W,3], "depth", "label"}}`; `scene.json` (written by `train_recon.py`, `recon.scene_info`) holds
+the static background poses and the policy cameras, so rendering needs no ManiSkill. Ground truth for §10.2:
+`sim.capture.sim_render_episode`; evaluation `scripts/eval_render.py` / `chtc/eval_render.sub`.
+Measured (20 test episodes, 2026-12-06): base_camera 29.2 dB (PickCube) / 28.3 dB (StackCube), hand 25.1 dB; ~90% of
+the error is on robot edges and the robot's interior (progress.md B5); 15–19 ms per 128² frame on an A100.
 
 ### 7.4 Validation of the representation
 On held-out configurations and on planner trajectories (where ManiSkill can render ground truth via
@@ -611,6 +677,9 @@ robot asset. 20 test episodes, all frames.
 ### 10.3 Downstream (the headline result)
 ManiSkill Diffusion Policy (`train_rgbd.py`, rgb, `pd_joint_pos`, `max_episode_steps 400`, 3 training seeds,
 evaluate 100 episodes each on disjoint seeds). StackCube primary, PickCube secondary.
+**Changed in A5 (2026-12-04): PickCube primary, `pd_ee_delta_pos`, canonical policy demos (§5).** DP rgb on StackCube
+with ≤ 100 demos peaks at ~8% in ManiSkill's own public W&B run (and ours), not the paper's 0.61, so it leaves no
+baseline to improve on; PickCube reaches 81–86% at N = 100 (progress.md A5).
 | Arm | Training data |
 |---|---|
 | R-N | N ∈ {10, 25, 50} real planner demos, ManiSkill-rendered |
@@ -647,7 +716,8 @@ gaussbridge/
     sim/capture.py       part_table (seg id -> part), capture_state, random_configs
     sim/replay.py        physics replay of pd_joint_pos actions
     gs/splats.py         PartSplats (compose, local-frame SH colours, save/load/subset/merge), init_from_points
-    gs/recon.py          articulated multi-config reconstruction (+ pose refinement)
+    gs/recon.py          articulated multi-config reconstruction (+ pose refinement), evaluate/summarize
+    gs/background.py     EnvMap: background colour per world ray direction (far ground + sky)
     gs/render.py         render (rgb, depth, alpha, labels, scene flow), optical_flow, tracks
     gs/raster.py         gsplat on CUDA; dense PyTorch rasteriser for CPU tests (matches gsplat to ~2e-6)
     model/encoders.py    PointSetEncoder, HeightMapEncoder

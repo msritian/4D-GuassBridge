@@ -10,6 +10,7 @@ timing, git commit); with --sheet also a contact sheet (training configurations 
 import argparse
 import datetime
 import json
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -29,6 +30,8 @@ MIN_VIEWS = 20  # B2 acceptance: every visual robot link in >= 20 training views
 
 
 def git_commit():
+    if os.environ.get("GIT_COMMIT"):  # CHTC jobs run from a git archive: chtc/run.sh sets it
+        return os.environ["GIT_COMMIT"]
     try:
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL).strip()
         dirty = subprocess.call(["git", "diff", "--quiet", "HEAD"], stderr=subprocess.DEVNULL) != 0

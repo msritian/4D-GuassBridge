@@ -1,0 +1,4 @@
+PickCube-v1 prune
+PickCube-v1 prune_reset
+StackCube-v1 prune
+StackCube-v1 prune_reset

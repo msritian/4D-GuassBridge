@@ -1,0 +1,33 @@
+# GPU image: ManiSkill (NVIDIA Vulkan, lavapipe fallback), gsplat 1.5.3 precompiled, ManiSkill Diffusion Policy baseline.
+#   docker build --platform linux/amd64 -f docker/Dockerfile.gpu -t bejuzb0/gaussbridge:0.3 docker
+# Differs from CLAUDE.md §3.4 on purpose: runtime base stays Debian trixie (Mesa 25 lavapipe, which SAPIEN accepts;
+# Ubuntu 22.04's older Mesa is unverified), and gsplat is compiled in a separate CUDA stage and copied in as a wheel.
+
+# Stage 1: compile gsplat's CUDA kernels (no GPU needed when TORCH_CUDA_ARCH_LIST is set). Same torch 2.5.1 / CUDA 12.4
+# and Python 3.11 as the runtime stage. Capabilities 8.0-9.0 = A100, A10/RTX 30xx, L40/L40S/RTX 40xx, H100/H200;
+# Blackwell (12.0) is excluded because torch 2.5.1 has no kernels for it either.
+FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel AS gsplat
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+ENV TORCH_CUDA_ARCH_LIST="8.0;8.6;8.9;9.0" MAX_JOBS=2
+RUN pip wheel --no-build-isolation --no-deps -w /wheels "git+https://github.com/nerfstudio-project/gsplat.git@v1.5.3"
+
+# Stage 2: runtime.
+FROM python:3.11-slim-trixie
+# The NVIDIA container runtime mounts the driver's graphics libraries only with capability "graphics" (all ⊇ it);
+# the three ICD/layer files (from ManiSkill v3.0.1 docker/) point Vulkan/EGL at them.
+ENV NVIDIA_DRIVER_CAPABILITIES=all NVIDIA_VISIBLE_DEVICES=all MS_SKIP_ASSET_DOWNLOAD_PROMPT=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libvulkan1 mesa-vulkan-drivers vulkan-tools libegl1 libgl1 libglvnd0 libglib2.0-0 libx11-6 libxext6 git \
+    && rm -rf /var/lib/apt/lists/*
+COPY nvidia_icd.json /usr/share/vulkan/icd.d/nvidia_icd.json
+COPY nvidia_layers.json /etc/vulkan/implicit_layer.d/nvidia_layers.json
+COPY 10_nvidia.json /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+# PyPI torch 2.5.1 on Linux x86_64 bundles CUDA 12.4. DP baseline deps pinned near ManiSkill 3.0.1's release;
+# gymnasium 0.29.1 because DP v3.0.1's evaluate() reads the vector env's info["final_info"], gone in gymnasium 1.x (0.3).
+RUN pip install --no-cache-dir torch==2.5.1 mani_skill==3.0.1 "numpy<2" h5py pytest matplotlib \
+    diffusers==0.31.0 tyro==0.9.2 tensorboard wandb jaxtyping rich gymnasium==0.29.1
+COPY --from=gsplat /wheels /wheels
+RUN pip install --no-cache-dir --no-deps /wheels/gsplat-*.whl && rm -rf /wheels
+# DP baseline code at the ManiSkill release we use: /opt/ManiSkill/examples/baselines/diffusion_policy/train_rgbd.py
+RUN git clone --depth 1 --branch v3.0.1 https://github.com/haosulab/ManiSkill.git /opt/ManiSkill \
+    && pip install --no-cache-dir --no-deps -e /opt/ManiSkill/examples/baselines/diffusion_policy

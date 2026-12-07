@@ -14,15 +14,19 @@ Status: todo · in progress · done · blocked
 |---|---|---|---|---|
 | S0.1 Repo scaffold [S1] | Amogh (Shivam's task) | done on Windows (2026-11-11); Linux = CI | `pyproject.toml`, `src/gaussbridge/__init__.py`, `tests/conftest.py`, `.gitattributes`, `.github/workflows/tests.yml`, README quick start | `pip install -e ".[dev]"` keeps the installed torch; see S0.1 below |
 | S0.2 Laptops [S1] | each | in progress | Amogh: Windows done for B work (2026-11-10), see "Windows setup" | Macs can't run the planner natively (see Findings); use the CPU image below. Windows can't run the planner either (no mplib) |
-| S0.3 Docker + CHTC [S2] | Aditya | in progress | `docker/Dockerfile.cpu` (CPU, lavapipe) | CUDA image (CLAUDE.md §3.4) and CHTC submit files still todo |
+| S0.3 Docker + CHTC [S2] | Aditya | done (CPU 2026-11-21, GPU 2026-12-03); NVIDIA Vulkan depends on the node | `docker/Dockerfile.cpu` (`bejuzb0/gaussbridge-cpu:0.2`), `docker/Dockerfile.gpu` (`bejuzb0/gaussbridge:0.2`, gsplat precompiled), `chtc/` (run.sh, gen_shard.sh, gen_demos.sub + list, interactive.sub, gpu_check.sh/.sub) | CPU jobs 60/60; GPU: CUDA + gsplat work, NVIDIA Vulkan missing on 2 of 3 GPU nodes → ManiSkill renders with lavapipe there; see S0.3 below |
 | A1 Randomised planner | Aditya | done (2026-11-06) | `src/gaussbridge/sim/planner_gen.py`, `scripts/gen_demos.py`, `scripts/plot_refs.py`, `tests/test_planner_gen.py` | 80% / 100% success per attempt; see A1 below |
 | A2 Extraction to Episodes | Aditya | done (2026-11-12) | `src/gaussbridge/sim/extract.py`, `scripts/extract_episodes.py`, `tests/test_extract.py` | 24/24 dev demos: one grasp interval, finger 18.3 mm; see A2 below |
-| A3 Physics replay [A2] | Aditya | todo | — | |
-| A4–A7 | Aditya | todo | — | |
+| A3 Physics replay [A2] | Aditya | done (2026-11-13) | `src/gaussbridge/sim/replay.py`, `scripts/replay_episodes.py` | 40/40 succeed after round trip, end error ≤ 5.6 mm (bound 1 cm); see A3 below |
+| A4 Full datasets | Aditya | done (2026-11-21) | release `data-a4-v1`, `data_stats/*.json`, `scripts/dataset_stats.py` | 24,096 episodes, all splits within 1% of plan, replay 20/20 per task; see A4 below |
+| A5 DP baseline [S0.3] | Aditya | in progress (2026-12-03) | `chtc/dp_train.{sh,sub}`, `chtc/dp_train.txt`, `chtc/dp_smoke.txt`, image `bejuzb0/gaussbridge:0.3` | DP v3.0.1 needs 3 patches + gymnasium 0.29.1 for `pd_joint_pos`; local smoke passes; see A5 below |
+| A6–A7 | Aditya | todo | — | |
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
-| B4–B8 | Amogh | todo | — | |
+| B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
+| B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
+| B6–B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
 | C3 Dataset + model | Shivam | in progress (2026-11-13): code done, overfit passed, memory check pending | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; see C3 below |
@@ -96,8 +100,7 @@ Diversity plot: `python scripts/plot_refs.py data/raw/StackCube-v1/dev StackCube
 | PickCube-v1 | 12/12 | 0.0014 rad | 5.6 mm |
 
 PickCube's end error is mostly not from resampling: replaying measured qpos as targets (the §6.2 action definition)
-already gives up to 3.3 mm vs 0.7–2.0 mm with the planner's own actions. **A3: the 5 mm bound is tight for
-PickCube** (1/12 above it, success tolerance is 25 mm); consider 1 cm.
+already gives up to 3.3 mm vs 0.7–2.0 mm with the planner's own actions. A3's bound is now 1 cm (see A3).
 
 **Decisions made:**
 * Gripper / attached are resampled by nearest sample (keeps endpoints exact); recorded in CLAUDE.md §6.3.
@@ -247,6 +250,263 @@ holds at the end, knobs sidecar matched by episode id. `test_sim_integration.py`
 The first held step reads ≈ 20.5 mm (fingers still closing), then 18.3 mm. CLAUDE.md §5 said "1–3 mm" to the TCP;
 updated to ≤ 5 mm.
 
+## A3 — physics replay
+
+```bash
+python scripts/replay_episodes.py data/episodes/StackCube-v1/train/*.npz --n 20 [--round-trip]   # A4 acceptance
+```
+`sim.replay.replay(ep, env=None)` resets with `ep.meta["seed"]` (raises if that does not reproduce the episode's
+start, > 1 mm), runs `ep.actions()` + 10 hold steps (`pd_joint_pos`, physx_cpu) and returns
+`{"success", "obj_end_err" [K] m}`. Reuse one simulator with `make_env(env_id)`. Generated episodes need
+`meta["env_id"]` and `meta["seed"]` (the start seed) to be replayable.
+
+**Tests:** `test_sim_integration.py`'s round-trip test now replays with `replay()` and also checks that a demo cut
+halfway is reported as a failure (so the check can fail).
+
+**Acceptance** (5 seeds × 4 refs per task, seeds 0–4, round trip = Episode → 128-step motion → Episode):
+| Task | Replay | Success | Max joint path error | Max object end error |
+|---|---|---|---|---|
+| StackCube-v1 | round trip | 20/20 | 0.0015 rad | 3.96 mm |
+| StackCube-v1 | as recorded | 20/20 | — | 5.97 mm |
+| PickCube-v1 | round trip | 20/20 | 0.0014 rad | 5.64 mm |
+| PickCube-v1 | as recorded | 20/20 | — | 3.4 mm |
+All pass with the object end-error bound at **1 cm** (decided 2026-11-13; TASKS.md said 5 mm). Even unmodified
+recorded demos replay up to 6 mm off: replaying measured joint positions as targets (§6.2 actions) lets objects
+settle a few mm differently, independent of the round trip, so 5 mm flagged good demos. Both tasks' success
+tolerances are ≥ 25 mm, and 1 cm matches the §8.3 release-error rejection threshold.
+
+## S0.3 — CHTC CPU jobs (planner data for A4)
+
+* Image: **`bejuzb0/gaussbridge-cpu:0.2`** on Docker Hub (public: CHTC pulls `docker://` images without a login; it
+  holds only open-source packages, our code ships with each job). 3.5 GB, built from `docker/Dockerfile.cpu`.
+  Rebuild → push under a **new tag** (CHTC caches tags).
+* `chtc/run.sh` (any job): unpacks `code.tar` (made with `git archive`, so `$GIT_COMMIT` = the exact commit, written
+  into every Episode's meta), sets `PYTHONPATH`, `HOME` = scratch dir and lavapipe, runs the command, packs `./out`.
+* `chtc/gen_shard.sh <task> <split> <seed_start> <num_seeds> <refs>`: A1 generation + A2 extraction for one shard.
+* `chtc/gen_demos.sub` + `chtc/gen_demos.txt`: 60 jobs = every split of CLAUDE.md §6.1 for both tasks (50 seeds per
+  job). Each returns `shards/<task>_<split>_<seed_start>.tar` (raw shard + Episodes, ≤ 30 MB) to the submit
+  directory (`/home`; files < 1 GB need no `/staging`). `chtc/smoke.txt` = one 2-seed shard.
+  `chtc/interactive.sub` = debugging session in the image (`condor_submit -i`).
+
+**Run (from /home on an access point; off campus the UW VPN is needed, port 22 is closed otherwise):**
+```bash
+git clone https://github.com/msritian/4D-GuassBridge.git && cd 4D-GuassBridge
+git archive -o chtc/code.tar HEAD && mkdir -p shards logs
+condor_submit chtc/gen_demos.sub          # smoke test first: last line "... from chtc/smoke.txt"
+condor_watch_q                            # CHTC asks for this instead of `watch condor_q`
+```
+
+**Verified on CHTC (ap2002, 2026-11-21):**
+| Run | Cluster | Result | Wall time | Resources used (requested) |
+|---|---|---|---|---|
+| smoke, 2 seeds × 2 refs | 8921124 | 4/4 demos, exit 0 | 2 min submit → tar back (18 s executing) | CPU 0.86, memory 550 MB (4 GB), disk 17 MB (4 GB) |
+| full, 60 jobs | 8921291 | 60/60 exit 0, no holds | ≈ 15 min (58 started within 1 min; the 800-demo test shards finish last) | — |
+Requests lowered to 2 GB memory / 2 GB disk from the smoke numbers (CHTC: tune requests from the job log). The image
+download does not count against `request_disk`.
+
+## S0.3 — GPU image and GPU node check (2026-12-03)
+
+* Image: **`bejuzb0/gaussbridge:0.2`** (public, 4.3 GB), `docker/Dockerfile.gpu`: torch 2.5.1 (CUDA 12.4),
+  mani_skill 3.0.1, **gsplat 1.5.3 precompiled** for GPU capability 8.0/8.6/8.9/9.0, the ManiSkill v3.0.1 Diffusion
+  Policy baseline at `/opt/ManiSkill/examples/baselines/diffusion_policy` (+ diffusers 0.31.0, tyro 0.9.2), NVIDIA
+  Vulkan ICD files, and lavapipe. `0.1` (Nov 22) is the same without gsplat; use `0.2`.
+* Two stages: gsplat is compiled in `pytorch/pytorch:2.5.1-cuda12.4-cudnn9-devel` (has nvcc; no GPU needed with
+  `TORCH_CUDA_ARCH_LIST`) and only the wheel is copied into the Debian trixie runtime (keeps Mesa 25 lavapipe, which
+  SAPIEN accepts). Built on an M3 Mac under x86 emulation in **16 min** (gsplat compile 11 min, `MAX_JOBS=2` for
+  Docker's 8 GB VM). Jobs load `gsplat.csrc` directly: no JIT compile on the node.
+* `chtc/gpu_check.sub` (3 copies) + `chtc/gpu_check.sh`: nvidia-smi, torch CUDA, Vulkan devices + which NVIDIA
+  graphics libraries the node mounted, gsplat render of 1k random Gaussians, ManiSkill StackCube rgb with
+  `render_backend="gpu"` and `"sapien_cpu"`.
+
+**Results on CHTC (ap2002):**
+| Cluster | Node, GPU | torch CUDA | gsplat | NVIDIA Vulkan | ManiSkill rgb, 20 steps |
+|---|---|---|---|---|---|
+| 9011769 (image 0.1) | gpu4006, L40S | ✓ | — | ✗ (llvmpipe only) | `gpu`: crash "Failed to find a supported physical device cuda:0" |
+| 9014195 (image 0.1) | sgomezgpu6000, RTX PRO 6000 Blackwell (cap. 12.0) | ✗ no sm_120 kernels in torch 2.5.1 | — | ✓ (graphics libs mounted) | `gpu`: crash (torch CUDA); `sapien_cpu`: 0.07 s on the NVIDIA GPU |
+| 9159224 ×3 (image 0.2) | gpu5000, H200 | ✓ | ✓ precompiled, 1k Gaussians 256² in 0.5 s | ✗ (only `libnvidia-gpucomp` mounted) | `gpu`: crash; `sapien_cpu`: 2.2 s (lavapipe) |
+Jobs used ≤ 1 GB memory; 15 s executing once the node has the image (104 s with the image download); 5–15 min wait
+for a GPU.
+
+**What this means**
+* **Keep GPU jobs off Blackwell:** `gpus_maximum_capability = 9.0` (Shivam's `train.sub` already has it).
+* **NVIDIA Vulkan depends on the node and we cannot fix it in the image:** on gpu4006 and gpu5000 the runtime mounts
+  NVIDIA's compute libraries but not the graphics ones (`libGLX_nvidia`, `libnvidia-glcore`, `libnvidia-glvkspirv`).
+  So S0.3 acceptance (b) "NVIDIA Vulkan works" holds only on some nodes. In GPU jobs, create ManiSkill envs with
+  `render_backend="sapien_cpu"`: it uses NVIDIA Vulkan where mounted and lavapipe otherwise (ManiSkill's default
+  `"gpu"` crashes whenever torch sees CUDA but Vulkan has no NVIDIA device).
+* **Lavapipe cost:** ≈ 0.11 s per StackCube step (2 cameras, 128²) vs ≈ 3.5 ms with NVIDIA Vulkan. For A5 the
+  Diffusion Policy training loop needs no rendering, but its periodic evaluation (100 episodes × ≤ 400 steps) would
+  take ≈ 1 h each with lavapipe: evaluate less often during training, full evaluation at the end (or on CPU jobs).
+
+## A5 — Diffusion Policy baseline (in progress, 2026-12-03)
+
+**Job** (`chtc/dp_train.sub`, one GPU job per line of `chtc/dp_train.txt`: N ∈ {10, 25, 50} × seeds {1, 2, 3},
+100k iterations): download `StackCube-v1_raw_policy_real.tar` from release `data-a4-v1` (HTCondor https input) → merge
+the two shards in seed order → `replay_trajectory --use-env-states -o rgb --count N` (the demo JSON's
+`render_backend="sapien_cpu"` carries over) → patched `train_rgbd.py` → `dp_runs/dp_R<N>_s<seed>.tar` (TensorBoard,
+best checkpoints, `gpu_mem.csv` sampled every 60 s). The outlier `30076_00` (1,802 steps) is never used: seeds
+30000–30049 hold 49 demos, so N = 50 stops at 30050.
+
+**ManiSkill v3.0.1's DP does not train `pd_joint_pos` as shipped** (CLAUDE.md §5 assumed it did). `dp_train.sh` patches
+a copy of `train_rgbd.py` (each replacement asserted to match exactly once):
+* dataset: `NotImplementedError` for non-delta control modes → pad after a trajectory with its last action (absolute
+  targets: arm and gripper hold still; the code's own NOTE suggests this);
+* agent: asserts action space = [−1, 1] because DDPM clips samples there; our arm targets are radians → actions mapped
+  to [−1, 1] by the action-space bounds (= joint limits; gripper already [−1, 1]) in `compute_loss`, mapped back in
+  `get_action`;
+* eval envs: `render_backend="sapien_cpu"` (S0.3).
+* `evaluate()` reads the vector env's `info["final_info"]`, which gymnasium 1.x removed (`KeyError` with 1.4.0) →
+  image **`0.3`** pins `gymnasium==0.29.1` (ManiSkill 3.0.1's minimum; no pip conflicts).
+
+**Local smoke** (image 0.2 + gymnasium 0.29.1, M3 Mac, x86 emulation, CPU): 2 demos replayed 2/2, 20 iterations,
+3 evaluations of 2 episodes, output tar written.
+
+**CHTC smoke** (job 9159641, image 0.3, `chtc/dp_smoke.txt`: N = 10, 2k iterations; gpu4006 L40S, no NVIDIA Vulkan
+→ lavapipe): replay 10/10 in ≈ 2 min; training ≈ 21 it/s (loss 0.038 at 2k); one 100-episode evaluation (400 steps,
+10 envs on 12 CPUs) = **11.5 min**, success 0 at iteration 0 as expected; GPU memory 5.9 GB, host memory 13 GB
+(request lowered to 24 GB). No final evaluation at 2k because DP only evaluates when `total_iters % eval_freq == 0`.
+Estimate per full run: 100k iterations ≈ 80 min + 11 evaluations ≈ 2.1 h ≈ 3.5–4 h (< 12 h limit).
+
+**First batch (cluster 9160017, joint-limit action scaling): every evaluation 0%** (`success_once` 0 in all of them;
+N=10 seed 2 ran the full 100k: 11 × 0). Cancelled 13:50–14:20 (job .3 had also been evicted once, code 1013, and
+restarted from 0: DP cannot resume). Second patch (scaling by training-data min/max, commit 79f822f), job 9160478
+(ours, N=50, 100k): also 11 × 0.
+
+**Why (2026-12-03 afternoon): pipeline is correct, the policies don't learn the whole task.**
+* Code checks: eval env obs == demo obs at the demo seed (state and rgb difference 0.0); demo actions solve the task
+  in the eval env; EMA weights copied before each eval; action-chunk indexing, padding, frame stacking as in training.
+* Probe of saved checkpoints (`--save-freq`; open loop = predict on training frames, closed loop = one episode from
+  that demo's seed, CPU in Docker):
+| Checkpoint (20k iters, N=50) | open-loop error | closed loop |
+|---|---|---|
+| official ManiSkill demos, `pd_joint_pos` (E1, job 9161786.0) | 0.002–0.005 rad | grasps cube A at step 48, lifts 8–12 cm, carries it around, drops and re-grasps; never places on B |
+| ours, `pd_joint_pos` (diag, job 9161048) | 0.002–0.010 rad | gets within 3–5 cm of cube A, never grasps; pushes it ~15 cm; gripper command oscillates |
+* Ours vs official: joint-7 (wrist) range over the 50 training demos is −3.1…2.8 rad (4 grasp yaws, `grasp_yaw_k`)
+  vs −1.15…−0.30 rad; our demos are also slower (median 172 vs ~100 steps) with random heights/via points/speeds.
+  So each grasp mode has ~12 demos: the policy averages between modes near the cube.
+* Diag eval videos (`data/a5/diag/…/videos/`, 10 per eval): the arm goes to the cubes and hovers over them.
+* Control runs (cluster 9161786, `chtc/dp_check.sub`: N=50, seed 1, 30k iterations, 50-episode evals every 5k):
+| | `pd_joint_pos` | `pd_ee_delta_pos` |
+|---|---|---|
+| official demos | E1: 0 at every eval (grasps, doesn't place) | E2: 0 until 20k; **4% at 25k** (2% at end), 2% at 30k |
+| ours | diag (N=50 s4): 0 (doesn't grasp); 9160478 (100k): 0 | E3: 0, 0, **2% at 10k and 15k**, then 0 at 20k–30k |
+  E2 = ManiSkill's own StackCube rgb setting: the pipeline can produce stacking policies, but 50 demos × 30k
+  iterations is barely past the start of learning; ee-delta learned placing before joint control did.
+  Verdict: only `pd_ee_delta_pos` ever stacks (both demo sources); joint control never does. Every rate is at the
+  noise floor (2% = 1 of 50 episodes), so all four cells are under-trained: E2 vs E3 does not yet separate
+  official from ours. Next: ee-delta, more demos/iterations, and a canonical-knob demo set to test diversity.
+* Outputs in `data/a5/` (not in git): E1, E2, E3 and diag tars with checkpoints, fixed-run tar.
+* Canonical policy demos (fix for the diversity problem): `gen_demos.py --canonical` = fixed knobs
+  `planner_gen.CANONICAL` (grasp yaw k=0 with fallback, reach 5 cm, lift 10 cm, no via/pre-place, speed 0.9, screw
+  only), split `policy_canon` (`chtc/gen_canon.txt`, seeds 30000–30199, cluster 9162668, ~2 min per shard):
+  **193/200** saved, 82–134 steps (median 106; official ≈ 100), joint-7 range −1.79…0.50 rad (ours −3.1…2.8,
+  official −1.15…−0.30). DP input = `dp_inputs/StackCube-v1_raw_policy_canon.tar` on the submit node (flat
+  h5/json/knobs of the 4 shards; copy in `data/a5/canon/`), `DEMOS=canon` in `dp_train.sh`.
+* Next check (cluster 9162686, `pd_ee_delta_pos`, evals every 5k, 50 episodes): canon N=50 30k (vs E3),
+  canon N=100 100k, official N=100 100k (reference ceiling at that budget).
+  * canon N=50 30k (9162686.0): 0, 0, 0, **2% at 15k**, then 0 → same as E3 (ours) and E2 (official) at this
+    budget. Consistent demos alone don't fix N=50 × 30k; the limit is demos × iterations for every source.
+  * canon N=100 100k (9162686.1, = ManiSkill's own StackCube rgb recipe in `baselines.sh` except max steps 400 vs
+    200): 0 to 15k, then 2–8% (`success_once`, peak **8% at 55k**; mean 3.7% over 15k–100k; 0% at 100k). Learns
+    a little but plateaus far below a usable baseline.
+  * official N=100 100k (9162686.2): 0 to 5k, then 0–12% (peak **12% at 75k**, mean 4.8% over 15k–100k, 8% at
+    100k). Pooled over the 18 evals from 15k (900 episodes): official 43 vs canon 33 successes — within noise.
+  * **Conclusion:** at N=100, ManiSkill's own StackCube rgb recipe reaches only ~5% here, and our canonical demos
+    match it. The ceiling is DP rgb × StackCube × 100 demos, not our demos. The planned R-N with N ∈ {10,25,50}
+    would be ~0% for every arm → §10.3 needs more demos (curve over N), PickCube as primary, and/or more eval
+    episodes. Still to rule out: our train_rgbd patches (an unpatched official run) and ManiSkill's reported number.
+  * **ManiSkill3 paper (arXiv 2410.00425, Table III, checked in the PDF):** DP, RGB, StackCube-v1, 100 motion-planning
+    demos = **0.61** best success during training (1000 demos 0.81; PickCube 100 demos 0.76; state obs: StackCube
+    100 demos 0.90). Training iterations, eval episodes and control mode are not stated there; `baselines.sh` uses
+    `pd_ee_delta_pos`, 100k iterations, max steps 200. Our best is 0.12 → a real gap in our setup.
+  * Unpatched check (cluster 9213358, `condor_submit chtc/dp_check.sub patch=stock sfx=_stock`): official N=100,
+    100k, ManiSkill's `train_rgbd.py` with only the render-backend patch (`PATCH=stock` in `dp_train.sh`). Result: peak
+    10%, mean 4.6% over 15k–100k (patched: 12%, 4.8%) → **our patches are not the cause.** Also checked: ManiSkill's
+    `main` DP code is identical to v3.0.1 (`train_rgbd.py` and `diffusion_policy/*`); training frames from both
+    cameras look correct (lavapipe); the best patched checkpoint mostly hovers 3–10 cm from cube A (5/8 episodes),
+    grasps in 3/8, lifts once, never places. Gap to the paper's 0.61 is outside the training code (env version,
+    rendering, eval protocol). PickCube check (official demos, ManiSkill recipe N=100 30k, paper 0.76): cluster
+    9239201, `condor_submit chtc/dp_check.sub task=PickCube-v1 patch=stock sfx=_pick`.
+  * **PickCube (9239201): 0, 8, 60, 76, 84, 86, 86%** `success_once` at 0–30k (`success_at_end` up to 58%) vs the
+    paper's 0.76 → our pipeline (sapien_cpu rendering, eval, conversion) reproduces ManiSkill's published PickCube
+    result. StackCube at N=100 stays ≤ 12% in 4 runs (official ×2, canon, unpatched) vs the paper's 0.61, so the
+    StackCube gap is task-specific (we cannot reproduce that number), not a pipeline bug.
+  * Implication for §10.3: StackCube DP rgb at N ≤ 100 gives no usable baseline. PickCube does (86% at N=100), so
+    a PickCube R-N curve (N = 10…100, canonical demos) has room for generated data to help. Team decision.
+  * **Paper vs public code (2026-12-04): no setup difference; the paper's 0.61 is not what ManiSkill's own code gets.**
+    The paper's appendix gives no DP settings beyond "motion planning demos, best success during training".
+    `train_rgbd.py`, `baselines.sh` (StackCube rgb: `pd_ee_delta_pos`, 100k iters, max steps 200, `physx_cpu`) and
+    `scripts/data_generation/replay_for_il_baselines.sh` (`--use-first-env-state -c pd_ee_delta_pos -o rgb`) are
+    unchanged since the RGB baseline was added (PR #876, 2025-02-22) and match ours; StackCube env, `panda_wristcam`
+    and the table scene have no behavioural changes since 2024-08. ManiSkill's public W&B benchmark run of exactly
+    that command (wandb.ai/stonet2000/ManiSkill, run `oj2viw5q`, StackCube rgb 100 demos, 2025-02-23): `success_once`
+    0 until 15k, then 1–8%, **peak 8%, final 6%** — the same as our 8–12%. Their PickCube rgb run (`2j97yoou`): 81%
+    (ours 86%). Only one seed exists for each. **Decision (Aditya, 2026-12-04): A5/A7 downstream task = PickCube-v1.**
+  * Is the 0.61 code anywhere? No. The IL tables first appear in the paper's v2 (2025-05-30; v1 of 2024-10 has none),
+    after the released RGB DP (PR #876, 2025-02-22). The only other RGB DP code ever in the repo is its precursor
+    (arnavg115's PR #643, merged into branch `dp-cleanup`, commit 109f50d), which defaulted to RGB+depth. W&B
+    (`stonet2000`: projects ManiSkill, RLScaling, PPO-ManiSkill-GPU-SpeedRun, reverse-forward-rl-ms3) has only the 8%
+    StackCube rgb run. The paper's other cells do match public runs (DP state StackCube 100: 0.90, 990: 0.99; ACT rgb
+    StackCube 990: 0.80, PickCube 1000: 0.98; DP rgb PickCube 0.82 vs 0.76), so the StackCube rgb 0.61 comes from an
+    unpublished run. Open PR #1083 (2025-05, unverified, maintainer asked if it was tested) shifts DP's action window
+    by obs_horizon − 1; the current indexing is consistent with `get_action`, so that PR would misalign it.
+
+* **PickCube R-N curve (main A5 baseline, 2026-12-04):** canonical PickCube demos (`chtc/gen_canon_pick.txt`, seeds
+  30000–30199, cluster 9252268: 199/200 saved, 71–124 steps, mean 95; ~2 min per shard) packed flat as
+  `dp_inputs/PickCube-v1_raw_policy_canon.tar`; `chtc/dp_train.sub` = N ∈ {10, 25, 50, 100} × seeds 1–3,
+  `pd_ee_delta_pos`, 30k iterations (ManiSkill's PickCube recipe), 100-episode evals every 5k, 200-step episodes
+  (`MAXSTEPS`, ≈ 2× mean demo). Outputs `dp_runs/dp_canon_pick_pd_ee_delta_pos_R<N>_s<seed>.tar`. Submitted
+  2026-12-04 as cluster 9252311 (12 jobs, ~35 min each on a GPU; all exit 0). Copies in `data/a5/pick/`.
+  **Result — PickCube R-N baseline (`success_once`, 100 episodes per eval, evals at 0, 5k, …, 30k):**
+
+  | N | peak per seed (s1, s2, s3) | mean ± std of peak | at 30k (mean) | `success_at_end` peak (mean) |
+  |---|---|---|---|---|
+  | 10 | 1, 3, 1% | 1.7 ± 1.2% | 1.0% | 0.7% |
+  | 25 | 5, 5, 4% | 4.7 ± 0.6% | 1.0% | 2.7% |
+  | 50 | 45, 54, 22% | 40.3 ± 16.5% | 37.7% | 20.0% |
+  | 100 | 81, 84, 74% | 79.7 ± 5.1% | 75.3% | 56.0% |
+
+  N=100 matches ManiSkill's own demos (paper 0.76, their W&B run 0.82, our official-demo check 0.86), so the
+  canonical planner demos are as learnable as ManiSkill's. The curve jumps between N=25 (≈5%) and N=100 (≈80%):
+  R-10 / R-25 leave a wide margin for generated demos to show a gain in A7; N=50 has a large seed spread (22–54%).
+
+Eval seeds: DP resets its eval envs without seeds, so they are random, not the 40000+ range of §6.1 (a clash with
+the 100 training seeds is very unlikely). Checkpoints are saved only on a new best success rate.
+
+## A4 — full datasets
+
+**Where:** GitHub release **`data-a4-v1`** (public): `<task>_episodes_<split>.tar` (Episodes), `<task>_raw_<split>.tar`
+(ManiSkill h5/json/knobs per shard, for `replay_trajectory --use-env-states`), `<task>_stats.json`, job logs,
+`SHA256SUMS`. 1.6 GB in total. Not in git; no `/staging` copy (the team shares through the release).
+```bash
+gh release download data-a4-v1 -R msritian/4D-GuassBridge -p 'StackCube-v1_episodes_*' -p SHA256SUMS
+```
+Stats: `data_stats/<task>.json` (`python scripts/dataset_stats.py --episodes data/episodes/<task> --logs <job logs>
+--out data_stats/<task>.json`): counts per split, planner success, lengths, train log-duration μ/σ, joint and
+object ranges.
+
+**Acceptance** (counts within 10% of plan; 20 random train episodes replay):
+| Split (seeds × refs) | StackCube-v1 | PickCube-v1 |
+|---|---|---|
+| train (0–1499 / 0–999 × 8) | 11,925 / 12,000 | 7,986 / 8,000 |
+| val (10000–10049 × 8) | 399 / 400 | 400 / 400 |
+| test (20000–20099 × 16) | 1,588 / 1,600 | 1,599 / 1,600 |
+| policy_real (30000–30099 × 1) | 99 / 100 | 100 / 100 |
+| planner success per attempt | 14,011 / 15,297 = **0.92** | 10,085 / 10,523 = **0.96** |
+| length median / p99 / max (steps) | 172 / 364 / 2,956 | 156 / 261 / 683 |
+| train log-duration μ / σ | 2.168 / 0.249 | 2.061 / 0.225 |
+| replay 20 random train episodes | **20/20**, end error ≤ 18.5 mm | **20/20**, ≤ 3.3 mm |
+Every split within 1% of plan. StackCube's per-attempt success is 0.92 on the full run (A1's 0.80 was 15 attempts).
+
+**Known outliers (kept, decided 2026-11-21; filter in training if they hurt):**
+* **Wild joint paths:** total joint travel > 12 rad (median 5.5, p99 11.4): StackCube 123 episodes (0.9%), PickCube
+  25 (0.25%); 88 of the StackCube ones are also > 400 steps. The arm moves the whole time (no idling): the planner
+  takes a long way round. PickCube's are all RRT transports; StackCube's mostly screw moves. Longest: StackCube
+  test `20009_06` (2,956 steps, 32.8 rad).
+* **No grasp interval:** 9 StackCube episodes where cubeA is never `attached` by the §5 rule although the task
+  succeeds (likely pushed rather than carried, e.g. train `00287_07`). All other episodes: exactly one interval.
+* **Replay drift:** StackCube train `00288_07` (a normal 132-step demo) replays 18.5 mm off at the end, still a success.
+
 ## S0.1 — repo scaffold
 
 * `pip install -e ".[dev]"` (extras: `gs` = gsplat + render metrics, `train` = hydra + wandb, `dev` = pytest/ruff).
@@ -368,6 +628,146 @@ must be modelled; (b) blurry init Gaussians of `panda_hand` (sized for the far r
 hand camera from ~3 cm away; label errors there are almost all `panda_hand`, which training on hand-camera views
 should fix.
 
+## B4 — articulated reconstruction
+
+**Run:** `python scripts/train_recon.py --captures data/assets/<task>/captures.pt` (30k iterations; `--set key=value`
+overrides any `ReconConfig` field). Writes `scene.splats.pt`, `background.pt`, `<object>.points.npy` and
+`recon.json` next to the captures, and `results/b4/<task>.recon.{json,png}`.
+
+**What exists**
+* `gs/recon.py`: `reconstruct(cap, ReconConfig)` → (PartSplats, EnvMap, info). Init by back-projecting every training
+  configuration into part frames (normals from depth); loss `0.8·L1 + 0.2·(1−SSIM) + 1.0·depth + 0.05·label CE +
+  0.1·mask`; gsplat `DefaultStrategy` densification (non-trainable `part_id`, albedo, normals carried along);
+  optional `PoseRefiner` (se(3) per config × part, config 0 fixed). `evaluate` / `summarize` for held-out metrics.
+* `gs/background.py`: `EnvMap`, background colour per world ray direction for the ground beyond 2.5 m and the sky
+  (B3 finding (a)). `render(..., env=)` composites it; **B5 must load `background.pt` and pass it**.
+* `geometry.pixel_rays`, `init_from_points(point_R=)` (colours seen in several configurations).
+* `tests/test_recon.py` (9, CPU): pixel rays, EnvMap wrap/save, compositing, depth normals of a plane, far-ground
+  relabelling, pose refinement recovers a 1.5 cm offset to < 4 mm, end-to-end synthetic reconstruction
+  generalises to a held-out configuration (28–34 dB). Full suite 43 passed.
+
+**Acceptance** (held-out configurations 8 and 9; 30k iterations, 66 / 63 min on an RTX 4060 laptop):
+| Task | base_camera 128² | rings 256² (capture res) | label acc (base / rings) | hand_camera 128² | Gaussians |
+|---|---|---|---|---|---|
+| StackCube-v1 | **30.8 dB** (32.4 / 29.2), SSIM 0.93 | **28.3 dB** (min 23.7), SSIM 0.89 | **99.3% / 99.6%** | 24.9 dB (23.7 / 26.0), SSIM 0.75 | 1.42M (1.08M table) |
+| PickCube-v1 | **31.8 dB** (34.7 / 28.8), SSIM 0.94 | **28.6 dB** (min 23.7), SSIM 0.89 | **99.2% / 99.6%** | — (no hand camera) | 1.31M (1.02M table) |
+Targets (TASKS.md B4): ≥ 28 dB base_camera, ≥ 26 dB capture res, ≥ 95% labels. base_camera mask IoU 0.989
+(B3 raw init: 0.77; the far floor is fixed).
+
+**Known weakness: hand camera (≈ 25 dB, not part of the acceptance).** Geometry and labels are right (IoU 0.999,
+labels 99.8%); the loss is close-up texture: the wood grain the hand camera sees from a few cm is blurred, and the
+table's view-dependent specular streak is missing. Main cause: only 8 hand-camera training views, so the table
+patches it sees in a new configuration were only observed from the rings (≥ 0.5 m away); the degree-1 SH
+residual cannot form a sharp highlight. Plan: measure it on real trajectories in B5 (mostly cubes and fingers in
+view); if < ~26 dB there, capture ~40 extra configurations with only the policy cameras (0.34 s each) and/or raise
+the SH degree. Asset size: 176 MB, 76% of Gaussians on the table (densification chases the wood grain).
+
+**Shape points for C3/C6 (changed vs CLAUDE.md §6.4's first plan).** After training, a cube is ~11k faint
+(opacity < 0.1) surface Gaussians around ~2.3k opaque 5 mm blobs centred ≈ 9 mm from the middle. Renders are right,
+but "centres of Gaussians with opacity > 0.5" only reach ±13–15 mm on a ±20 mm cube (30% too small; collision spheres
+from them would miss contacts). `gs.render.surface_points` samples the rendered surface instead: median 18.9 mm,
+colours red/green as expected. `cubeA/cubeB.points.npy` (StackCube) and `cube.points.npy` (PickCube, median 18.8 mm),
+512 × [xyz, rgb] in the cube frame, are committed in `artifacts/assets/<task>/` for C3.
+
+**Open issue: floaters.** Both models have background (`table-workspace`) Gaussians hovering 3–7 cm above the table,
+some coloured like a cube (red ≈ (0.95, 0.24, 0.15), opacity 0.3–0.4). They show up as small specks in every
+held-out view: base_camera 25 px (StackCube) / 42 px (PickCube) over 2 views, rings ≈ 100 px per 256² view
+(counted as: rendered table, captured table, rendered depth ≥ 1 cm in front, colour error > 0.15). Tiny for PSNR,
+but a red 4-px speck on the table looks like a distant cube to a policy (the real cube is ~8-10 px wide in base_camera).
+Likely cause: a Gaussian between some training camera and the cube gets coloured to match the cube pixels behind it,
+and nothing removes it — gsplat 1.5.3's opacity reset never fires (CLAUDE.md §7.2) and the label term is weak (0.05).
+
+**Floater fix (2026-12-05, branch `amogh/b4-floaters`).**
+* Metric: `recon.floater_mask` / `floater_px` in `evaluate` (also summed per camera group by `summarize`): capture sees
+  table/ground, the render puts something ≥ 1 cm in front with colour error > 0.15, and the pixel is > 2 px from any
+  robot/object pixel (excludes silhouette bleed). Current PickCube model, held-out configs: base_camera 18 px per view,
+  rings 0–73 px; all of it rendered as `table-workspace`, at identical pixels in both configs (world-fixed floaters:
+  a cube-red and a yellow speck in base_camera).
+* Fix: (1) `bounds_margin = 5 mm`: every Gaussian must stay inside its part's box of observed surface points (from
+  the init back-projection, canonical frame), checked every `refine_every` steps and at the end (`outside_bounds`,
+  `remove` = gsplat's op without the import). The table's top is at canonical z 0.921, so anything floating above it
+  is removed; ground Gaussians stay on the ground plane. (2) Own 3DGS opacity reset (`opacity_reset`, to 0.01 every
+  `reset_every` until `refine_stop`), since gsplat 1.5.3's never fires.
+* Pruning the *trained* model post hoc is not the test (it removes 32k Gaussians, −0.9 dB base, nothing refills the
+  holes). Retraining with both on CHTC: `chtc/recon.sub` × `chtc/recon.txt` = {PickCube, StackCube} × {prune only,
+  prune + reset}; the job re-captures the configurations (seed 0) on the node, so it needs only `chtc/code.tar`.
+  Laptop smoke (1,500 iters, reset every 600): runs; label/depth losses jump after a reset and recover slowly, hence
+  both variants.
+* **Result (CHTC, 2026-12-06, 30k iterations, held-out configs; floater_px = sum over the held-out views):**
+
+  | Task | Variant | Gaussians | Train time | base_camera PSNR / SSIM | base floater px | hand PSNR (floater px) | rings PSNR (floater px) |
+  |---|---|---|---|---|---|---|---|
+  | PickCube-v1 | before fix | 1.31M | — | 31.8 / 0.94 | 36 (2 views) | — | 28.6 |
+  | PickCube-v1 | prune | 1.36M | 52 min | 32.25 / 0.941 | 2 | — | 28.62 (6677) |
+  | PickCube-v1 | **prune + reset** | **0.81M** | **20 min** | 32.17 / 0.941 | **0** | — | 28.24 (7739) |
+  | StackCube-v1 | before fix | 1.42M | — | 30.8 / 0.93 | — | 24.9 | 28.3 |
+  | StackCube-v1 | prune | 1.46M | 27 min | 30.98 / 0.928 | 2 | 24.56 (34) | 28.24 (6971) |
+  | StackCube-v1 | **prune + reset** | **0.85M** | **20 min** | 30.84 / 0.927 | **0** | 24.79 (8) | 27.88 (7908) |
+
+  **Chosen: prune + reset** (the `ReconConfig` defaults: `bounds_margin=0.005`, `opacity_reset=True`). The policy cameras
+  are clean (0 floater px in base_camera, 8 in hand_camera) at the same base PSNR (−0.1 dB vs prune only, +0.4 dB vs
+  before the fix on PickCube), with 40% fewer Gaussians (faster B5 rendering) and 20 min training. It costs 0.4 dB on
+  the ring views, which no policy sees. **Open:** the rings still count ≈ 70 floater px per 256² view (≈ 104 views),
+  no better than before the fix (0–73 px per view): not the table-top floaters (bounds pruning removes those), so
+  something else, e.g. grazing views of the table edge or the ground cut; to inspect from the job outputs. It does not
+  affect the policy cameras.
+* Hand-camera rerun (more policy-camera configurations) dropped for now: the downstream task is PickCube
+  (base_camera only, CLAUDE.md §10.3).
+
+## B5 — renderer for trajectories
+
+**Use** (any Episode: planner demo or generated motion; no ManiSkill needed):
+```python
+from gaussbridge.gs.render import load_scene, render_episode
+splats = PartSplats.load("<assets>/scene.splats.pt", "cuda"); env = EnvMap.load("<assets>/background.pt", "cuda")
+out = render_episode(splats, load_scene("<assets>/scene.json"), Episode.load(f), env)  # {cam: {"rgb": u8 [T,H,W,3]}}
+```
+* `scene.json` (next to every asset; `train_recon.py` writes it from the captures via `recon.scene_info`): static
+  background part poses (table, ground) and the policy cameras (`base_camera` = fixed viewmat + K; `hand_camera` =
+  K only, pose from `PandaFK.hand_camera_viewmat`). Copies for the current assets in `artifacts/assets/<task>/`.
+* Per step: robot links from FK(robot_qpos, base_pose), objects from obj_pose, background static (`episode_part_T`
+  [T,P,4,4]); optional `depth=True` (expected z, m) and `labels=True` (part index, −1 none). ~50 ms per 128² frame
+  with 1.3M Gaussians on the RTX 4060 laptop (lit colours recomputed per frame).
+* Ground truth: `sim.capture.sim_render_episode(env, ep)` sets each state (qpos + object poses, no physics step) after
+  `env.reset(seed)` and renders the task's own policy cameras (`make_policy_env`, obs rgb, `sapien_cpu`).
+* `scripts/eval_render.py` (acceptance + CLAUDE.md §10.2): ref 0 of the first 20 test seeds, PSNR / SSIM / LPIPS (alex)
+  per frame, mean ± std over episodes, side-by-side videos (ManiSkill | ours | 4×|diff|). CHTC: `chtc/eval_render.sub`
+  (needs `recon_runs/<task>_<name>.tar` from `chtc/recon.sub`; episodes come from release `data-a4-v1` by https;
+  LPIPS installed in the job with `--no-deps`).
+
+**Smoke (2 test episodes each, pre-fix B4 assets, laptop):**
+| Task | Camera | PSNR | SSIM | LPIPS |
+|---|---|---|---|---|
+| PickCube-v1 | base_camera | 29.4 dB | 0.934 | 0.040 |
+| StackCube-v1 | base_camera | 28.2 dB | 0.920 | 0.050 |
+| StackCube-v1 | hand_camera | 25.5 dB | 0.787 | 0.068 |
+Real trajectories are ~2 dB below the held-out configurations (31.8 / 30.8 dB): visible errors are the table floaters
+(red and yellow specks, fixed in the B4 rerun) and ground grid lines the EnvMap blurs.
+
+**Acceptance (CHTC A100, 2026-12-06; ref 0 of test seeds 20000–20019, every frame; `results/b5/`):**
+| Task | Asset | Camera | PSNR (dB) | SSIM | LPIPS | worst frame | ms / frame |
+|---|---|---|---|---|---|---|---|
+| PickCube-v1 | **prune + reset** | base_camera | **29.23 ± 0.45** | 0.934 | 0.039 | 26.9 | 19.0 |
+| PickCube-v1 | prune | base_camera | 29.21 ± 0.46 | 0.934 | 0.039 | 26.8 | 30.3 |
+| StackCube-v1 | **prune + reset** | base_camera | **28.26 ± 0.41** | 0.918 | 0.046 | 25.9 | 14.5 |
+| StackCube-v1 | **prune + reset** | hand_camera | **25.06 ± 0.71** | 0.779 | 0.080 | 21.0 | 14.5 |
+| StackCube-v1 | prune | base_camera | 28.28 ± 0.42 | 0.918 | 0.046 | 25.8 | 22.6 |
+| StackCube-v1 | prune | hand_camera | 24.52 ± 0.76 | 0.758 | 0.106 | 20.5 | 22.6 |
+2,976 (PickCube) / 7,780 (StackCube) frames. Target ≥ 28 dB base_camera (CLAUDE.md §7.4): met on both tasks. The
+chosen B4 variant (prune + reset) ties on base_camera, is better on the hand camera (+0.5 dB, LPIPS 0.080 vs 0.106)
+and renders 1.6× faster (fewer Gaussians). Videos: `results/b5/<task>_20000_00.mp4` (ManiSkill | ours | 4×|diff|).
+
+**Where the error is (PickCube base_camera, `prune + reset`, laptop, episode 20000_00 every 4th frame vs the 2 held-out
+configurations):** ≈ 90% of the squared error is on the robot: silhouette edges (pixels within 1 px of a part
+boundary: 6% of pixels, 57% of the error, ≈ 20 dB locally; ManiSkill's edges are aliased, ours are soft) and the
+robot's interior (7% of pixels, 32%, 22.9 dB). Table 42 dB, sky/far ground 34 dB, no floaters. Without edge pixels
+the trajectory is at 32.7 dB. Trajectories sit below held-out configurations (pooled 29.3 vs 31.1 dB) because the arm
+covers more of the frame (7.3% vs 4.9% interior pixels) and its interior is 1.2 dB worse: trajectory poses
+(arm reaching down to the table) are outside the 8 training configurations (rest ± 0.6 rad per joint).
+Possible improvement if the DP appearance-gap arm shows it matters: add training configurations sampled from planner
+train-split states (captures cost 0.34 s each). Hand camera (StackCube only, not used downstream): the table's wood
+grain is blurred at a few cm (table Gaussians too coarse for the close view).
+
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 
 Native Windows works for everything except the motion planner (mplib is Linux-only; ManiSkill skips it).
@@ -404,5 +804,10 @@ $py = "$env:USERPROFILE\anaconda3\envs\gaussbridge\python.exe"
   device"); Debian trixie (Mesa 25) works, so the image uses it. The driver file name differs by distro
   (`lvp_icd.json` on trixie, `lvp_icd.x86_64.json` on bookworm). Added to CLAUDE.md §3.3.
 * Confirmed: env creation fails without a Vulkan device even with `render_backend="none"`.
+* **CHTC GPU nodes (2026-12-03, S0.3):** Blackwell GPUs (capability 12.0) are in the GPU Lab and torch 2.5.1 cannot
+  run on them → `gpus_maximum_capability = 9.0`. Most nodes we got have no NVIDIA Vulkan → ManiSkill in GPU jobs needs
+  `render_backend="sapien_cpu"`. Details in S0.3 GPU above.
+* **Docker Desktop on a Mac that slept:** builds (even a two-line Dockerfile) hang before step 1 and the VM clock is
+  stale. Quit "Docker Desktop" (not "Docker") and reopen it; run long builds under `caffeinate -i`.
 * **StackCube-v1 also defaults to `max_episode_steps=50`** (CLAUDE.md §5 only says PickCube). Our demos are
   113–260 steps, so always override it. Added to CLAUDE.md §5.
