@@ -32,7 +32,8 @@ Status: todo · in progress · done · blocked
 | C3 Dataset + model | Shivam | in progress (2026-11-13): code done, overfit passed, memory check pending | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; see C3 below |
 | C5 Metrics + harness | Shivam | in progress (2026-11-13): metrics, straight line, harness done; sanity passed | `src/gaussbridge/eval/{metrics,baselines}.py`, `scripts/eval_motion.py`, `tests/test_eval_metrics.py`, `results/c5/` | refs vs themselves: coverage 1, precision 1, minADE 0; penetration waits for C6 spheres, replay for A3; see C5 below |
 | C4 Training pipeline | Shivam | in progress (2026-11-13): pipeline done, CHTC trial running; real run needs A4 | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/stackcube_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | exact resume verified (CPU); see C4 below |
-| C6–C9 | Shivam | todo | — | |
+| C6 Guidance, projection, filters | Shivam | in progress (2026-11-13): collision, attach projection, sampler guidance + λ sweep done; filters/selection todo | `src/gaussbridge/guidance/`, `scripts/sweep_guidance.py` | λ = 1: penetration −35% vs λ = 0, diversity unchanged; samples still jittery (see C6 below) |
+| C7–C9 | Shivam | todo | — | |
 
 ## A1 — randomised planner demos
 
@@ -226,6 +227,86 @@ Results: `/staging/s/smittal39/gaussbridge/trial_stackcube_dev.tar.gz`.
 the 3 cm coverage threshold of §10.1, so one sample can "cover" several references; with the full goal even the
 straight line reaches coverage 0.17–0.33. Proposal: also report coverage/precision at 1 cm (and decide in C8).
 Jerk alone does not separate the straight line (0) from real motion; coverage and precision do.
+
+## C6 — guidance, projection, filters (Shivam, branch `shivam/c6-guidance-projection-filters`)
+
+* Part 1 `guidance/collision.py`: robot links = 32 spheres per link fitted to the volume of the URDF collision
+  geometry (`scripts/fit_spheres.py`, `guidance/spheres/*.json`), cubes = exact boxes, table z = 0. Measures EXCESS
+  penetration over the pair's start/end value. Planner refs (dev, both tasks): max excess 2.5 mm (< 5 mm threshold).
+* Part 2 `guidance/attach.py`: attachment energy + hard grasp projection (grip read 2 steps after grasping). All 24
+  dev refs accepted; release error ≤ 7.9 mm StackCube (cubeA nudged by cubeB while placed), < 0.02 mm PickCube.
+* Part 3 `guidance/guide.py` + `flow.sample(guidance=, guide_scale=)`: for τ < 0.6, Polyak step on x̂₀ = x_τ − τv,
+  one per energy term (λ = 1 halves a violation, 2 removes it to first order; λ = 0 = unguided bit for bit); never
+  moves given cells or attached flags. Tests on planner motions: cube 1 cm in the table → < 1 mm after one λ = 2
+  step; 3 mm hand jitter → 40× lower attachment energy in 3 steps; slow 2 cm drift only halves (left to projection).
+* **λ sweep, 2026-11-13 (CHTC 8581708, `scripts/sweep_guidance.py`, C3 overfit models, dev 3 seeds × 16 samples):**
+
+| model / goal | λ | pen (mm) | pen > 5 mm | slip (mm/step) | proj ok | jerk | minADE (cm) | cov@1cm | APD (cm) | s/sample |
+|---|---|---|---|---|---|---|---|---|---|---|
+| StackCube / objects | 0 | 19.9 | 0.98 | 12.1 | 0.08 | 1.7e4 | 0.99 | 0.58 | 1.75 | 0.10 |
+| | 0.5 | 15.1 | 0.92 | 9.4 | 0.19 | 1.2e4 | 0.95 | 0.67 | 1.70 | 0.20 |
+| | 1 | 13.2 | 0.81 | 8.3 | 0.12 | 1.0e4 | 0.92 | 0.67 | 1.68 | 0.20 |
+| | 2 | 11.0 | 0.71 | 11.3 | 0.10 | 1.7e4 | 0.92 | 0.58 | 1.77 | 0.20 |
+| StackCube / full | 0 | 23.1 | 1.00 | 11.6 | 0.08 | 1.8e4 | 1.16 | 0.42 | 1.72 | 0.09 |
+| | 1 | 14.9 | 0.92 | 8.6 | 0.12 | 1.2e4 | 1.11 | 0.50 | 1.68 | 0.20 |
+| PickCube / full | 0 | 13.6 | 0.88 | 12.3 | 0.00 | 4.0e4 | 2.64 | 0.00 | 1.80 | 0.03 |
+| | 1 | 9.3 | 0.79 | 8.5 | 0.00 | 2.3e4 | 2.60 | 0.00 | 1.67 | 0.07 |
+
+  (full tables incl. λ = 0.25 and coverage@3cm (1.00 StackCube, 0.58 PickCube, unchanged by λ): on CHTC
+  `~/gaussbridge/sweep/sweep_{stack,pick}/`.) Reading: guidance works in the right direction (penetration −35%,
+  slip −30%, jerk −40% at λ = 1) at no cost in diversity or coverage, 2× sampling time. λ = 2 overshoots (slip and
+  jerk rise again): **λ = 1 is the provisional choice.** But the samples themselves are far from physical (mean max
+  penetration 1–2 cm, cube slipping ~1 cm per step in the hand, jerk 1e4 vs 2–8 for refs), so guidance cannot rescue
+  them and the projection accepts only ~10%. The model's jitter is the bottleneck (C4 finding 1), not guidance.
+  Re-run the sweep (and the C6 acceptance: 50 val pairs) on the C4 model trained on full data.
+
+### Jitter diagnosis (2026-11-14, CHTC 8591071, `scripts/diagnose_jitter.py`, StackCube dev, full goal)
+
+hf = RMS of |x_n − (x_{n−1} + x_{n+1})/2| (the part of a track its neighbours do not explain). Planner refs:
+TCP 0.52 mm, objects 0.34 mm, joints 1.75 mrad, jerk 8.7.
+
+| model | sampler 20 / 40 / 100 / 200 steps: hf TCP (mm) | bf16 vs fp32 (40 steps) | one-step guess from a noised REAL motion, τ = 0.02 / 0.1 / 0.3 / 0.6: hf TCP (mm) |
+|---|---|---|---|
+| C3 overfit, 10k steps, no EMA | 10.9 / 10.6 / 32.4 / 36.2 | 10.6 / 10.6 | 19.4 / 13.2 / 23.7 / 45.6 |
+| C4 trial 3k steps, raw | 11.6 / 19.3 / 39.1 / 45.5 | 19.3 / 19.2 | 22.2 / 11.7 / 20.4 / 39.9 |
+| C4 trial 3k steps, EMA | 54.4 / 65.7 / 82.5 / 88.8 | 65.7 / 65.6 | 39.1 / 45.2 / 58.9 / 71.8 |
+
+Findings:
+1. **Not precision** (bf16 = fp32 to 0.1%). **Not Euler error:** more sampling steps make it WORSE (×3 from 40 to
+   200), the opposite of integration error.
+2. **The network is worst at the lowest noise.** From a real motion noised to τ = 0.02 (barely any noise), the
+   network's clean guess is jittery by 19–22 mm, worse than from τ = 0.1 (12–13 mm). The logit-normal τ (§8.2)
+   almost never trains τ < 0.05 (logit(0.02) = −3.9σ), so the final sampling steps run where the network is
+   untrained; more steps = more time there = more jitter. Fix candidates: mix uniform τ into the logit-normal
+   (low τ gets trained), and/or end sampling with one jump x̂₀ from τ ≈ 0.1.
+3. **Even at its best the network's output is ~20× rougher than the data** (10 mm vs 0.5 mm): it predicts each of
+   the 128 time tokens with independent error. Transformer motion models are known for this (MDM adds velocity
+   losses); candidates: a velocity/acceleration loss on x̂₀, or temporal patches (one token per 4 steps).
+4. The EMA at 3k steps is worse than the raw weights: decay 0.999 still averages in early weights at 3k steps.
+   Expected; not informative before ~10k+ steps.
+
+### Jitter fixes tested (2026-11-14, overfit CHTC 8595116 + diagnosis 8604302, StackCube dev, all goals, 10k steps)
+
+hf TCP (mm; refs 0.52) of samples, and of one-step guesses from real motions noised to τ = 0.02:
+| recipe | 40 steps | 100 steps | last jump from 0.05 / 0.1 / 0.2 | guess at τ = 0.02 | hf objects (mm, refs 0.34) | hf joints (mrad, refs 1.75) |
+|---|---|---|---|---|---|---|
+| baseline (`stack_allgoals`) | 10.6 | 32.4 | 10.9 / 14.3 / 22.8 | 19.4 | 1.39 | 27.4 |
+| A: 30% uniform τ (`stack_uni`) | 9.8 | **9.4** | 9.7 / 12.0 / 17.1 | **7.0** | 1.37 | 23.0 |
+| B: vel + acc loss (`stack_smooth`) | **8.9** | 31.1 | 8.4 / 9.2 / 23.6 | 21.4 | 1.34 | 22.6 |
+| A + B (`stack_uni_smooth`) | 13.2 | 11.9 | 15.1 / 15.6 / 20.7 | 12.8 | 2.34 | 30.0 |
+Endpoint/goal accuracy unchanged (obj 8.1–8.8 mm full goal, endpoints exact).
+
+Findings:
+1. **A (uniform τ) fixes the instability:** more sampling steps no longer hurt (100 steps 9.4 vs 32.4 mm) and the
+   network is now good at low noise (7 vs 19 mm at τ = 0.02). Keep it. But it barely changes 40-step samples.
+2. **B helps a little (−15%) and does not combine with A** (A + B is worse than either). Not adopted.
+3. **C (last-step jump) does not help** for any model. Not adopted.
+4. **Still ~20× rougher than the data, and the roughness is in the JOINTS:** objects are 4× the refs, joints 13–16×.
+   The joint features are squeezed: normalised by the joint LIMITS (range ~5.8 rad), real motions use only a sliver,
+   feature std 0.06–0.14 (joint 7: 0.45) vs 0.13–0.22 for object positions and 1.0 for the flow noise. A per-cell error
+   of 0.01 is 29 mrad on a joint (≈ 15 mm at the TCP) but 3 mm on an object. Next fix to test (E): standardise every
+   feature by its training-set mean/std inside the model (stored with the checkpoint, motion tensor format unchanged).
+   Then D (one token per 4 steps) if still needed.
 
 ## A2 — extraction to Episodes
 
