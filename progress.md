@@ -276,6 +276,12 @@ On those states (10 demos): our labels ≈ ManiSkill's (corr 0.997, mean |diff| 
 (central differences, which see the next state) is 19% larger than the simulator's (corr 0.982); the grasp flag
 differs on 0.9% of steps. "none" vs our export = the whole gap; "all three" vs our export = what the motion itself
 (joint-position planner run vs ManiSkill's ee re-simulation) adds.
+Seed 1 (peak `success_once`; seeds 2–3 still running): none **93%**, labels 82%, qvel 88%, grasp 90%, all three **82%**
+vs our full export 53% (P-100, s1). The fields together cost ~11 points; the other ~30 come from the **states
+themselves**: our export keeps the planner's joint-position run, ManiSkill re-simulates the demo under ee control,
+so its states (joint configurations, TCP orientation drift under a position-only controller, contacts) are the ones
+the policy meets in evaluation. Fix to try: export by closed-loop re-simulation under `pd_ee_delta_pos` (the
+`--check` loop), recording the simulated states and the actions actually applied, then render those states.
 
 ## A5 — Diffusion Policy baseline (done, 2026-12-05)
 
