@@ -103,13 +103,13 @@ Status legend: todo · in progress · blocked · done
   by R and the camera by the same R about the part origin gives the same image (checks SH-in-local-frame);
   (3) dense rasteriser vs gsplat on GPU: max abs diff < 1e-3 on a random scene.
 
-### B4 Articulated reconstruction — deps B2, B3 — owner: Amogh — Status: in progress (acceptance numbers pass for both tasks: base 30.8 / 31.8 dB, rings 28.3 / 28.6 dB, labels ≥ 99.2%; open: table floaters, fix running on CHTC 2026-12-05), see progress.md
+### B4 Articulated reconstruction — deps B2, B3 — owner: Amogh — Status: done (2026-12-06; after the floater fix, StackCube / PickCube: base 30.8 / 32.2 dB with 0 floater px, rings 27.9 / 28.2 dB, labels ≥ 99.2%), see progress.md
 - `gs/recon.py` per §7.2 (init by back-projection per part, L1+SSIM+depth+label CE, DefaultStrategy with
   non-trainable `part_id`, optional pose refinement); `scripts/train_recon.py`.
 - Acceptance: StackCube asset model: held-out config PSNR ≥ 28 dB at base_camera (128²) and ≥ 26 dB at capture res;
   labels accuracy ≥ 95%; save `assets/StackCube-v1/scene.splats.pt` and `cubeA/cubeB.points.npy`. Repeat PickCube.
 
-### B5 Renderer for trajectories — deps B4, A2 — owner: Amogh — Status: in progress (2026-12-05)
+### B5 Renderer for trajectories — deps B4, A2 — owner: Amogh — Status: done (2026-12-06; 20 test episodes: PickCube base 29.2 dB, StackCube base 28.3 / hand 25.1 dB, see progress.md B5)
 - `gs/render.py` + `scripts/render_episodes.py`: Episode → per-step part poses (FK for links, objects from
   episode, background fixed) → policy cameras (base fixed, hand from FK) → RGB uint8 + optional depth/labels/flow/tracks.
 - Acceptance: render 20 planner test episodes and compare with ManiSkill renders (`replay --use-env-states -o rgb`):
@@ -143,23 +143,24 @@ Status legend: todo · in progress · blocked · done
   TCP, hand camera viewmat; batch-flattening.
 - Acceptance: FK vs simulator link poses < 1e-5 m for 50 random configs (both robots).
 
-### C3 Dataset + model — deps C1, A2 (small shard ok) — Status: todo
+### C3 Dataset + model — deps C1, A2 (small shard ok) — owner: Shivam — Status: in progress (branch shivam/c3-c4-c5-model-training-eval; open items: progress.md "C3–C5 open items")
 - `model/dataset.py` (§6.3–6.4, endpoint-noise augmentation, analytic cube shapes until B4), `model/encoders.py`,
   `model/dit.py` (§8.1), `model/flow.py` (§8.2 loss, §8.3 sampler without guidance).
 - Acceptance: overfit 10 episodes (loss → ~0); sampled endpoints equal conditioning exactly (max abs diff 0);
   forward pass on batch 256 fits a 40 GB GPU in bf16.
 
-### C4 Training pipeline — deps C3, A4, S0.3 — Status: todo
+### C4 Training pipeline — deps C3, A4, S0.3 — owner: Shivam — Status: in progress (pipeline built + tested; waiting for A4 data for the real run)
 - `scripts/train_motion.py` (Hydra; AdamW, cosine, EMA, bf16, resumable checkpoints every 2k steps, W&B); CHTC job.
 - Acceptance: StackCube v1 model trained 150k steps; val loss curve; 16 sampled trajectories visualised (matplotlib
   3D TCP/object tracks + one Gaussian-rendered video once B5 exists).
 
-### C5 Metrics + evaluation harness — deps C1 — Status: todo
+### C5 Metrics + evaluation harness — deps C1 — owner: Shivam — Status: in progress (sanity passed on dev data; penetration after C6, replay after A3)
 - `eval/metrics.py` (§10.1), `scripts/eval_motion.py` (test split, both goal modes, S = 32), JSON + markdown table output.
 - Acceptance: metrics on planner references vs themselves (sanity: coverage 1.0) and on the straight-line baseline.
 
 ### C6 Guidance, projection, filters, diversity selection — deps C2, C3, B4 (spheres from Gaussians; use cube/box
-  spheres from geometry until then) — Status: todo
+  spheres from geometry until then) — owner: Shivam — Status: in progress (collision, projection, sampler guidance,
+  λ sweep done; filters + diversity selection + `scripts/sample.py` todo; acceptance needs the C4 full-data model)
 - `guidance/collision.py` (k-means spheres per part; energy; max-penetration metric), `guidance/attach.py`
   (energy + hard projection with rejection), filters and farthest-point selection in `scripts/sample.py`.
 - Acceptance: on 50 val pairs, guidance lowers penetration rate vs λ=0 without raising endpoint error; projection
