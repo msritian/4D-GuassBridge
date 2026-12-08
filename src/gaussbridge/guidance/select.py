@@ -3,7 +3,10 @@
 Filters (each returns [B] bool, True = keep; their rejection rates are metrics, §10.1):
     grasp projection  guidance/attach.project_attachment (release error <= 1 cm, moved objects were carried)
     penetration       max excess penetration <= 5 mm (guidance/collision.SceneSpheres)
-    joint limits      every arm joint and the finger inside its limits (the motion format scales them to [-1, 1])
+    joint limits      every arm joint inside its limits (the motion format scales them to [-1, 1]). The finger is clamped
+                      into [-1, 1] first: it is fully open (+1) for most of every motion and samples overshoot by up to
+                      ~0.03 (0.6 mm), which the gripper controller clips anyway; rejecting that removed ~94% of samples
+                      (StackCube test, 2026-12-08)
     jerk              mean squared jerk <= a ceiling (the 99th percentile of the training data, §8.3); optional
 
 Selection among the accepted samples of one start, by ADE between their tracks (TCP + objects, eval/metrics):
@@ -21,8 +24,14 @@ JOINT_TOL = 1e-3         # in the [-1, 1] joint scale (≈ 3 mrad on a 5.8 rad r
 
 
 def joint_limits_ok(x, tol=JOINT_TOL):
-    """[B, N, E, F] motions -> [B] bool: arm joints (robot features 0-6) and finger (7) within [-1, 1] at every step."""
-    return (x[:, :, 0, :8].abs() <= 1 + tol).all(-1).all(-1)
+    """[B, N, E, F] motions -> [B] bool: arm joints (robot features 0-6) within [-1, 1] at every step."""
+    return (x[:, :, 0, :7].abs() <= 1 + tol).all(-1).all(-1)
+
+
+def clamp_finger(x):
+    """Clamp the finger feature (robot feature 7) into [-1, 1], in place; returns x."""
+    x[:, :, 0, 7].clamp_(-1, 1)
+    return x
 
 
 def medoid_order(dist):
@@ -63,6 +72,7 @@ def filter_motions(x, known, n_objects, fk, scene, duration, jerk_max=None):
     Returns (x_projected, accepted [B] bool, tracks [B, N, P, 3], report {name: [B] bool or values}). Filters see the projected
     motion, which is what gets exported."""
     xp, ok_proj, _ = project_attachment_(x, known, n_objects, fk)
+    xp = clamp_finger(xp.clone())
     pen = scene.max_penetration(xp)
     tracks = M.motion_tracks(xp, n_objects, fk)
     jerk = M.mean_squared_jerk(tracks, duration)

@@ -39,3 +39,12 @@ def test_joint_limits():
     x[1, 50, 0, 3] = 1.01                    # arm joint 4 past its limit
     x[2, 10, 0, 8] = 5.0                     # gripper command is not a joint: ignored
     assert SEL.joint_limits_ok(x).tolist() == [True, False, True]
+
+
+def test_finger_overshoot_is_clamped_not_rejected():
+    x = torch.zeros(2, 128, 4, 10)
+    x[0, 20:60, 0, 7] = 1.03                 # fully open finger, overshoot seen in samples (0.6 mm)
+    x[1, 30, 0, 7] = -1.2
+    assert SEL.joint_limits_ok(x).tolist() == [True, True]
+    y = SEL.clamp_finger(x.clone())
+    assert y[..., 0, 7].abs().max() == 1.0 and y[0, 20, 0, 7] == 1.0 and y[1, 30, 0, 7] == -1.0
