@@ -30,10 +30,10 @@ Status: todo · in progress · done · blocked
 | B6–B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
-| C3 Dataset + model | Shivam | in progress (2026-11-13): code done, overfit passed, memory check pending | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; see C3 below |
-| C5 Metrics + harness | Shivam | in progress (2026-11-13): metrics, straight line, harness done; sanity passed | `src/gaussbridge/eval/{metrics,baselines}.py`, `scripts/eval_motion.py`, `tests/test_eval_metrics.py`, `results/c5/` | refs vs themselves: coverage 1, precision 1, minADE 0; penetration waits for C6 spheres, replay for A3; see C5 below |
-| C4 Training pipeline | Shivam | in progress (2026-11-13): pipeline done, CHTC trial running; real run needs A4 | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/stackcube_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | exact resume verified (CPU); see C4 below |
-| C6 Guidance, projection, filters | Shivam | in progress (2026-11-13): collision, attach projection, sampler guidance + λ sweep done; filters/selection todo | `src/gaussbridge/guidance/`, `scripts/sweep_guidance.py` | λ = 1: penetration −35% vs λ = 0, diversity unchanged; samples still jittery (see C6 below) |
+| C3 Dataset + model | Shivam | done (2026-11-14, PR #10) | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; bf16 batch 256 = 26.8 GB; see C3 below |
+| C5 Metrics + harness | Shivam | done (2026-11-14, PR #10); replay metric = A6's re-simulation | `src/gaussbridge/eval/{metrics,baselines}.py`, `scripts/eval_motion.py`, `tests/test_eval_metrics.py`, `results/c5/` | refs vs themselves: coverage 1, precision 1, minADE 0; penetration from C6; see C5 below |
+| C4 Training pipeline | Shivam | in progress (2026-12-07): pipeline merged (PR #10); full-data PickCube runs on CHTC (cluster 9320263, branch `shivam/c4-full-training`) | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/{stackcube,pickcube}_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | exact resume verified; jitter fixes A (uniform τ 0.3) + E (feature standardisation) vs A only; see C4 below |
+| C6 Guidance, projection, filters | Shivam | parts 1–3 done (PR #15); part 4 code done (2026-12-07, branch `shivam/c4-full-training`): filters, selection, `scripts/sample.py`; acceptance needs the full-data model | `src/gaussbridge/guidance/{collision,attach,guide,select}.py`, `scripts/{sweep_guidance,sample}.py`, `chtc/sample.{sub,sh}` | λ = 1: penetration −35% vs λ = 0, diversity unchanged; selection = medoid for DP data (A6), farthest-point for metrics |
 | C7–C9 | Shivam | todo | — | |
 
 ## A1 — randomised planner demos
@@ -204,6 +204,16 @@ Endpoints exact throughout. Findings for the real run: (1) samples are jittery: 
 smooth / more sampling steps. (2) Speed depends on the card: ~180 steps/min (segment 1) vs ~50 (segment 2).
 (3) Checkpoints are 488 MB (model + EMA + optimiser): ~1 GB per run; write runs to /staging (home quota 40 GB).
 Results: `/staging/s/smittal39/gaussbridge/trial_stackcube_dev.tar.gz`.
+
+### Full-data training (2026-12-07, CHTC cluster 9320263, branch `shivam/c4-full-training`)
+* Task **PickCube** (downstream task since A5), release `data-a4-v1` (7,986 train / 400 val episodes, fetched by the
+  job over https), 100k steps (3,200 epochs; ~9 h on an A100), all goal modes, endpoint noise, EMA.
+* Jitter fixes in the recipe (C6 "Jitter fixes tested"): **A** = 30% uniform τ (`loss.p_uniform`), and new **E** =
+  per-feature standardisation (`model.feature_norm`): the flow runs on (x − mean) / std per (slot, feature) of the
+  training motions (std floored at 0.05), stats stored in the model's buffers; inputs/outputs stay in the motion
+  format, endpoints exact (tests: oracle zero loss and exact landing in the standardised space).
+* Runs: `pick_v1_norm` (A + E) and `pick_v1_nonorm` (A only: safety run and the E ablation). Their val losses are
+  in different spaces and not comparable; compare the val sample metrics (jerk, coverage, minADE).
 
 ## C5 — metrics + evaluation harness (Shivam)
 
