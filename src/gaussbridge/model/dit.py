@@ -107,10 +107,17 @@ class MotionDiT(nn.Module):
     """See the module docstring. `config` holds the constructor arguments (saved with checkpoints)."""
 
     def __init__(self, n_steps=N_STEPS, n_entities=1 + K_MAX, n_features=NUM_FEATURES, d_model=384, depth=8,
-                 heads=6, mlp_ratio=4):
+                 heads=6, mlp_ratio=4, feature_norm=False):
         super().__init__()
         self.config = {"n_steps": n_steps, "n_entities": n_entities, "n_features": n_features, "d_model": d_model,
                        "depth": depth, "heads": heads, "mlp_ratio": mlp_ratio}
+        if feature_norm:
+            # Per-feature standardisation (flow.py "Feature standardisation"): the network works on
+            # (x - feat_mean) / feat_std. Buffers, so they are saved and loaded with the weights; set from the
+            # training data by set_feature_stats before training. Old checkpoints (no buffers) load unchanged.
+            self.config["feature_norm"] = True
+            self.register_buffer("feat_mean", torch.zeros(n_entities, n_features))
+            self.register_buffer("feat_std", torch.ones(n_entities, n_features))
         d = d_model
         self.n_steps, self.n_entities, self.n_features = n_steps, n_entities, n_features
 
@@ -136,6 +143,12 @@ class MotionDiT(nn.Module):
         self.head = nn.Linear(d, n_features)
         self.head_dur = nn.Linear(d, 1)
         self._init_weights()
+
+    @torch.no_grad()
+    def set_feature_stats(self, mean, std):
+        """Store the training data's per-(entity slot, feature) mean and std [E, F] (flow.feature_stats)."""
+        self.feat_mean.copy_(mean)
+        self.feat_std.copy_(std)
 
     def _init_weights(self):
         """DiT initialisation: Xavier for linear layers, small random embeddings, and ZERO for every adaLN layer

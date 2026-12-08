@@ -121,3 +121,23 @@ def test_same_seed_same_initial_weights_and_number_like_values(data_dirs, tmp_pa
     assert not all(torch.equal(x, y) for x, y in zip(a.model.parameters(), c.model.parameters()))
     cfg = load_config(CONFIG)
     assert all(isinstance(cfg["optim"][k], float) for k in ("lr", "weight_decay", "grad_clip", "ema"))
+
+
+def test_feature_norm_stats_travel_with_the_weights(data_dirs, tmp_path):
+    """feature_norm (the config default): the stats are those of the training motions, the flow loss options reach
+    flow_loss, and final_ema.pt rebuilds a model with the same stats from its own model_config."""
+    from gaussbridge.model.dit import MotionDiT
+    from gaussbridge.model.flow import feature_stats
+    cfg = tiny_config(data_dirs)
+    assert cfg["model"]["feature_norm"] and cfg["loss"]["p_uniform"] == 0.3
+    t = Trainer(cfg, tmp_path / "run", device="cpu")
+    mean, std = feature_stats(t.train.x0, t.train.ent_mask)
+    assert torch.equal(t.model.feat_mean, mean) and torch.equal(t.ema.module.feat_std, std)
+    assert t.loss_kw == cfg["loss"]
+    assert t.fit(log=lambda s: None) == "done"
+    final = torch.load(tmp_path / "run" / "final_ema.pt", weights_only=False)
+    m = MotionDiT(**final["model_config"])
+    m.load_state_dict(final["model"])
+    assert torch.equal(m.feat_mean, mean) and torch.equal(m.feat_std, std)
+    off = Trainer(tiny_config(data_dirs, ["model.feature_norm=false"]), tmp_path / "off", device="cpu")
+    assert not hasattr(off.model, "feat_mean")

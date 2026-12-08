@@ -187,3 +187,81 @@ def test_last_tau_jump_still_lands_on_the_data(goal):
                     generator=torch.Generator().manual_seed(0))
     torch.testing.assert_close(x, batch["x0"], atol=1e-5, rtol=0)
     torch.testing.assert_close(dur, batch["log_dur"], atol=1e-5, rtol=0)
+
+
+# ---------------------------------------------------------------------------------------------------- feature norm
+def test_feature_stats_keep_padding_and_spacer_at_zero():
+    from gaussbridge.model.flow import STD_FLOOR, feature_stats, to_data_space, to_model_space
+    batch = make_batch(obj_names=("cube",))                    # one object: slots 2, 3 are padding
+    mean, std = feature_stats(batch["x0"], batch["ent_mask"][0])
+    assert mean.shape == std.shape == batch["x0"].shape[-2:]
+    assert (mean[2:] == 0).all() and (std[2:] == 1).all()
+    assert mean[0, ROBOT_PAD_FEATURE] == 0 and std[0, ROBOT_PAD_FEATURE] == 1
+    assert (std >= STD_FLOOR).all()
+    flat = batch["x0"].reshape(-1, *batch["x0"].shape[-2:])
+    torch.testing.assert_close(mean[0, :7], flat[:, 0, :7].mean(0))
+    z = to_model_space(batch["x0"], batch["ent_mask"], (mean, std))
+    assert (z[:, :, 2:] == 0).all() and (z[:, :, 0, ROBOT_PAD_FEATURE] == 0).all()
+    torch.testing.assert_close(to_data_space(z, batch["ent_mask"], (mean, std)), batch["x0"], atol=1e-6, rtol=0)
+
+
+class NormOracle(torch.nn.Module):
+    """The oracle of a feature-standardising model: knows x0 in the model's space."""
+
+    def __init__(self, x0, dur0, ent_mask, mean, std):
+        super().__init__()
+        from gaussbridge.model.flow import to_model_space
+        self.register_buffer("feat_mean", mean)
+        self.register_buffer("feat_std", std)
+        self.z0, self.dur0 = to_model_space(x0, ent_mask, (mean, std)), dur0
+
+    def forward(self, x_t, dur_t, tau, **cond):
+        return (x_t - self.z0) / tau[:, None, None, None], (dur_t - self.dur0) / tau
+
+
+def norm_oracle(batch):
+    from gaussbridge.model.flow import feature_stats
+    mean, std = feature_stats(batch["x0"], batch["ent_mask"][0])
+    return NormOracle(batch["x0"], batch["log_dur"], batch["ent_mask"], mean, std)
+
+
+def test_norm_oracle_has_zero_loss():
+    """With standardisation, the target is built in the model's space: the oracle there has loss 0."""
+    batch = make_batch()
+    loss, stats = flow_loss(norm_oracle(batch), batch, torch.Generator().manual_seed(0), p_uniform=0.3)
+    assert loss.item() < 1e-8, stats
+
+
+@pytest.mark.parametrize("goal", ["full", "objects", "none"])
+def test_sampler_with_norm_oracle_lands_on_the_data(goal):
+    batch = make_batch(goal)
+    x, dur = sample(norm_oracle(batch), *(batch[k] for k in COND), steps=10, generator=torch.Generator().manual_seed(0))
+    torch.testing.assert_close(x, batch["x0"], atol=1e-5, rtol=0)
+    torch.testing.assert_close(dur, batch["log_dur"], atol=1e-5, rtol=0)
+    assert torch.equal(x[batch["known"]], batch["x_known"][batch["known"]])   # given cells bit-exact
+
+
+@pytest.mark.parametrize("goal", ["full", "objects"])
+def test_feature_norm_model_keeps_given_cells_exactly(goal):
+    """A real (random) standardising network: given cells exact, padding and spacer 0, in the motion format."""
+    from gaussbridge.model.flow import feature_stats
+    batch = make_batch(goal, obj_names=("cube",))
+    torch.manual_seed(0)
+    model = MotionDiT(d_model=32, depth=1, heads=2, feature_norm=True)
+    model.set_feature_stats(*feature_stats(batch["x0"], batch["ent_mask"][0]))
+    for p in model.parameters():
+        torch.nn.init.normal_(p, std=0.05)                     # not the zero init: outputs must be non-trivial
+    x, _ = sample(model, *(batch[k] for k in COND), steps=5, generator=torch.Generator().manual_seed(0))
+    assert torch.equal(x[batch["known"]], batch["x_known"][batch["known"]])
+    assert (x[:, :, 2:] == 0).all() and (x[:, :, 0, ROBOT_PAD_FEATURE] == 0).all()
+    assert x[~batch["known"]].abs().sum() > 0
+
+
+def test_old_models_have_no_feature_norm():
+    """Checkpoints from before standardisation (no buffers, no config key) build and load unchanged."""
+    from gaussbridge.model.flow import norm_stats
+    old = MotionDiT(d_model=32, depth=1, heads=2)
+    assert "feature_norm" not in old.config and norm_stats(old) is None
+    MotionDiT(**old.config).load_state_dict(old.state_dict())
+    new = MotionDiT(d_model=32, depth=1, heads=2, feature_norm=True)
+    MotionDiT(**new.config).load_state_dict(new.state_dict())   # buffers come back through the config

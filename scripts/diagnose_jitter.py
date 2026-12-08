@@ -27,7 +27,7 @@ import torch
 from eval_motion import load_cases  # scripts/ is on sys.path when this file is run
 from gaussbridge.eval import metrics as M
 from gaussbridge.model.dit import MotionDiT
-from gaussbridge.model.flow import impose, sample
+from gaussbridge.model.flow import impose, norm_stats, sample, to_data_space, to_model_space
 from gaussbridge.sim.kinematics import PandaFK
 from gaussbridge.trajectory import decode_motion, known_mask
 
@@ -126,13 +126,16 @@ def main():
             for seed, idx in cases.items():
                 x0, x_known, known, ent, shapes = cond_of(ds, idx, len(idx), dev)
                 x_known = torch.where(known[..., None], x0, torch.zeros_like(x0))
+                st = norm_stats(model)  # feature-standardising models work in their own space (flow.py)
+                z0 = to_model_space(x0, ent, st)
+                z_known = torch.where(known[..., None], z0, torch.zeros_like(z0))
                 g = torch.Generator(dev).manual_seed(int(seed))
                 eps = torch.randn(x0.shape, generator=g, device=dev)
-                x_t = impose((1 - tau) * x0 + tau * eps, x_known, known, ent)
+                x_t = impose((1 - tau) * z0 + tau * eps, z_known, known, ent)
                 t = torch.full((len(idx),), tau, device=dev)
-                v, _ = model(x_t, (1 - tau) * ds.log_dur[idx].to(dev), t, x_known=x_known, known=known,
+                v, _ = model(x_t, (1 - tau) * ds.log_dur[idx].to(dev), t, x_known=z_known, known=known,
                              ent_mask=ent, shapes=shapes)
-                x0_hat = impose(x_t - tau * v.float(), x_known, known, ent)
+                x0_hat = impose(to_data_space(x_t - tau * v.float(), ent, st), x_known, known, ent)
                 per.append(jitter(x0_hat, k, fk, durs[seed]))
                 err.append(1000 * M.ade(M.motion_tracks(x0_hat, k, fk), M.motion_tracks(x0, k, fk)).mean().item())
             record({"exp": "denoise", "model": name, "tau": tau, "err_mm": sum(err) / len(err),

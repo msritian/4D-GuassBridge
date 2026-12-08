@@ -3,6 +3,8 @@
 Recipe
 ------
     data         all goal modes (none 0.1 / objects 0.3 / full 0.6), endpoint noise on the given copy
+    loss         flow matching; cfg.loss: p_uniform (share of uniform tau, 0.3 since the jitter fixes), w_vel/w_acc
+    features     cfg.model.feature_norm: standardise each feature by training-data mean/std (flow.py)
     optimiser    AdamW (lr 2e-4, weight decay 0.01), gradient clipping 1.0
     lr schedule  linear warm-up (2k steps), then cosine decay to min_lr_ratio * lr at the last step
     precision    bf16 autocast on GPU (weights, optimiser and EMA stay in fp32)
@@ -38,7 +40,7 @@ import yaml
 
 from gaussbridge.model.dataset import MotionDataset
 from gaussbridge.model.dit import MotionDiT
-from gaussbridge.model.flow import flow_loss, sample
+from gaussbridge.model.flow import feature_stats, flow_loss, sample
 from gaussbridge.trajectory import Episode, decode_motion, episode_files, known_mask
 
 EXIT_PAUSED = 85  # HTCondor checkpoint_exit_code: "not finished, resume me"
@@ -158,6 +160,9 @@ class Trainer:
 
         torch.manual_seed(cfg["seed"])  # the initial weights depend only on the config's seed (reproducible runs)
         self.model = MotionDiT(**cfg["model"]).to(self.device)
+        if cfg["model"].get("feature_norm"):  # standardisation stats of the training motions (flow.py), saved in weights
+            self.model.set_feature_stats(*feature_stats(self.train.x0, self.train.ent_mask))
+        self.loss_kw = cfg.get("loss") or {}   # flow_loss options: p_uniform, w_vel, w_acc (absent = all off)
         self.opt = torch.optim.AdamW(self.model.parameters(), lr=o["lr"], weight_decay=o["weight_decay"])
         self.sched = torch.optim.lr_scheduler.LambdaLR(
             self.opt, lambda s: lr_factor(s, o["warmup"], o["steps"], o.get("min_lr_ratio", 0.0)))
@@ -199,7 +204,7 @@ class Trainer:
         idx = torch.randint(len(self.train), (o["batch"],), generator=g, device=self.device)
         batch = self.train.make_batch(idx, g)
         with torch.autocast(device_type=self.device, dtype=torch.bfloat16, enabled=self.bf16):
-            loss, stats = flow_loss(self.model, batch, g)
+            loss, stats = flow_loss(self.model, batch, g, **self.loss_kw)
         self.opt.zero_grad(set_to_none=True)
         loss.backward()
         stats["grad_norm"] = torch.nn.utils.clip_grad_norm_(self.model.parameters(), o["grad_clip"]).item()
