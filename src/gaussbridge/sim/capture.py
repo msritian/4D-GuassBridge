@@ -66,6 +66,11 @@ def seg_lut(parts):
     return lut
 
 
+def map_seg(seg_raw, lut):
+    """ManiSkill segmentation ids [H,W] -> part index (int16, IGNORE for anything not in the part table)."""
+    return torch.where(seg_raw < len(lut), lut[seg_raw.clamp(max=len(lut) - 1)], IGNORE).to(torch.int16)
+
+
 def part_poses(env, parts):
     """T_world_part [P, 4, 4] (float32) of every part in the current simulator state."""
     ents = env.unwrapped.segmentation_id_map
@@ -117,8 +122,7 @@ def capture_state(env, parts=None, cameras=None):
         data = obs["sensor_data"][uid]
         if cameras is not None and uid not in cameras:
             continue
-        seg_raw = data["segmentation"][0, ..., 0].long().cpu()
-        seg = torch.where(seg_raw < len(lut), lut[seg_raw.clamp(max=len(lut) - 1)], IGNORE).to(torch.int16)
+        seg = map_seg(data["segmentation"][0, ..., 0].long().cpu(), lut)
         param = obs["sensor_param"][uid]
         viewmat = torch.eye(4)
         viewmat[:3] = param["extrinsic_cv"][0].float().cpu()
@@ -223,6 +227,17 @@ def apply_config(env, cfg):
         getattr(u, name).set_pose(Pose.create_from_pq(p=pose[None, :3], q=pose[None, 3:]))
 
 
+def episode_configs(ep, steps=(0, -1)):
+    """Configurations (`random_configs` format) of an Episode's states at `steps`: B7 scene mode captures only the
+    start and the end of one episode. Objects higher than resting (+5 mm) count as floating."""
+    out = []
+    for t in steps:
+        obj = torch.as_tensor(np.asarray(ep.obj_pose[t]), dtype=torch.float32)
+        out.append({"qpos": torch.as_tensor(np.asarray(ep.robot_qpos[t]), dtype=torch.float32), "obj_pose": obj,
+                    "floating": obj[:, 2] > CUBE_HALF_SIZE + 0.005})
+    return out
+
+
 INSIDE_FILL = 0.9      # a single part fills >= 90% of the view ...
 INSIDE_DEPTH = 0.10    # ... with median depth < 10 cm: the camera is inside or touching it (arm swung into a ring
                        # camera). Such views show back faces / one blurry surface, so reconstruction skips them.
@@ -304,22 +319,25 @@ def view_counts(captures, min_pixels=50, split="train"):
 # ---------------------------------------------------------------------------------------------------------------
 # B5: ground-truth renders of an Episode's states (what ManiSkill shows a policy), for render-quality evaluation
 
-def make_policy_env(env_id, robot_uid=None):
-    """The task env with its own policy cameras, rgb observations (CLAUDE.md §9: what DP sees)."""
+def make_policy_env(env_id, robot_uid=None, obs_mode="rgb"):
+    """The task env with its own policy cameras, rgb observations (CLAUDE.md §9: what DP sees). Use
+    obs_mode="rgb+segmentation" for `sim_render_episode(..., segmentation=True)`."""
     import gymnasium as gym
     import mani_skill.envs  # noqa: F401
     kw = {"robot_uids": robot_uid} if robot_uid else {}
-    return gym.make(env_id, obs_mode="rgb", sim_backend="physx_cpu", render_backend="sapien_cpu", **kw)
+    return gym.make(env_id, obs_mode=obs_mode, sim_backend="physx_cpu", render_backend="sapien_cpu", **kw)
 
 
-def sim_render_episode(env, ep, steps=None, cameras=None):
+def sim_render_episode(env, ep, steps=None, cameras=None, segmentation=False):
     """Set every state of `ep` (robot qpos + object poses, no physics step) after env.reset(seed=ep's seed) and render
     the policy cameras. -> {uid: rgb uint8 [T,H,W,3]} (CPU tensors). Same states as replay_trajectory
-    --use-env-states, without needing the raw h5."""
+    --use-env-states, without needing the raw h5. segmentation=True (env made with obs_mode "rgb+segmentation")
+    returns (rgb, seg) with seg = {uid: part index int16 [T,H,W]} in `part_table(env)` order (IGNORE = none)."""
     u = env.unwrapped
     env.reset(seed=ep.meta.get("seed"))
     steps = range(len(ep.robot_qpos)) if steps is None else list(steps)
-    out = {}
+    lut = seg_lut(part_table(env)) if segmentation else None
+    out, seg = {}, {}
     for t in steps:
         u.agent.robot.set_qpos(torch.as_tensor(ep.robot_qpos[t], dtype=torch.float32)[None])
         for k, name in enumerate(ep.obj_names):
@@ -329,4 +347,7 @@ def sim_render_episode(env, ep, steps=None, cameras=None):
         for uid, data in obs["sensor_data"].items():
             if cameras is None or uid in cameras:
                 out.setdefault(uid, []).append(data["rgb"][0].cpu())
-    return {uid: torch.stack(v) for uid, v in out.items()}
+                if segmentation:
+                    seg.setdefault(uid, []).append(map_seg(data["segmentation"][0, ..., 0].long().cpu(), lut))
+    rgb = {uid: torch.stack(v) for uid, v in out.items()}
+    return (rgb, {uid: torch.stack(v) for uid, v in seg.items()}) if segmentation else rgb

@@ -120,7 +120,7 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: tracks of cube Gaussians stay on the cube mask in > 98% visible frames; optical flow warps frame t to
   t+1 with lower photometric error than zero flow.
 
-### B7 Scene-mode reconstruction — deps B4 — Status: todo
+### B7 Scene-mode reconstruction — deps B4 — owner: Amogh — Status: in progress (2026-12-08; code done, CHTC runs pending), see progress.md B7
 - Start + end captures only (2 configs) for 20 test episodes; variant with merged robot asset.
 - Acceptance: §10.2 table rows for scene mode; failure cases documented (hidden faces, floaters).
 

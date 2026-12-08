@@ -14,6 +14,7 @@ from gaussbridge.gs.recon import (
     depth_normals,
     evaluate,
     floater_mask,
+    freeze_grads,
     outside_bounds,
     part_bounds,
     prepare_views,
@@ -304,3 +305,47 @@ def test_floater_mask_finds_a_floater_but_not_silhouette_bleed():
     o = {"rgb": rgb, "depth": depth, "alpha": torch.ones(H, W)}
     m = floater_mask(o, view, [1])
     assert m.sum() == 1 and m[2, 2]
+
+
+# ---------------------------------------------------------------- B7: fixed (known) parts
+def test_reset_opacities_mask_leaves_frozen_gaussians_alone():
+    s = _gt_scene()  # opacities 0.95
+    opts = {"opacities": torch.optim.Adam([s.params["opacities"]], lr=1e-2)}
+    s.params["opacities"].sum().backward()
+    opts["opacities"].step()
+    reset = s.part_id == 1  # reset the ground only
+    before = s.params["opacities"].detach().clone()
+    reset_opacities(s.params, opts, 0.01, mask=reset)
+    after = s.params["opacities"].detach()
+    assert torch.equal(after[~reset], before[~reset])
+    assert torch.sigmoid(after[reset]).max() <= 0.01 + 1e-6
+    st = opts["opacities"].state[s.params["opacities"]]
+    assert st["exp_avg"][reset].abs().sum() == 0 and st["exp_avg"][~reset].abs().sum() > 0
+
+
+def test_freeze_grads_zeroes_param_and_means2d_grads_of_frozen_gaussians():
+    s = _gt_scene()
+    m2d = torch.randn(1, len(s), 2, requires_grad=True)
+    (sum(v.sum() for k, v in s.params.items() if v.requires_grad) + m2d.sum()).backward()
+    frozen = s.part_id == 0
+    freeze_grads(s.params, {"means2d": m2d}, frozen)
+    for k, v in s.params.items():
+        if v.grad is not None:
+            assert v.grad[frozen].abs().sum() == 0 and v.grad[~frozen].abs().sum() > 0, k
+    assert m2d.grad[:, frozen].abs().sum() == 0 and m2d.grad[:, ~frozen].abs().sum() > 0
+
+
+def test_reconstruct_with_a_fixed_part_keeps_it_exactly_and_learns_the_rest():
+    """B7 'robot from the asset' variant in miniature: the GT cube is given (fixed), only the ground is learned."""
+    cap = _synthetic_captures(size=24)
+    fixed = _gt_scene().subset(["cube"])
+    cfg = ReconConfig(iters=150, densify=False, backend="dense", max_points=250, max_pixels_per_view_part=64,
+                      ground_radius=0.45, ground_center=(0.0, 0.0), log_every=50, color_mode="sh")
+    splats, env, info = reconstruct(cap, cfg, "cpu", log=lambda m: None, fixed=fixed)
+    assert splats.part_names == cap["part_names"] and info["fixed_pruned"] == 0
+    cube = splats.subset(["cube"])
+    for k in fixed.params:
+        assert torch.equal(cube.params[k], fixed.params[k]), k  # untouched, in the same order
+    assert splats.counts()["ground"] > 0 and info["history"][-1]["loss"] < info["history"][0]["loss"]
+    summary = summarize(evaluate(splats, env, cap, [3], "cpu", cfg, backend="dense"))
+    assert summary["rings"]["psnr"] > 24, summary

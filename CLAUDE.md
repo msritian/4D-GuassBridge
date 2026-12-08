@@ -529,6 +529,9 @@ Uses:
 2. **Scene mode (the real use case):** only the START and END captures of one episode (2 configurations). Used to
    evaluate how good a reconstruction from two snapshots is. Option: merge the pre-built robot asset (a robot is a
    known, fixed asset in practice) and reconstruct only background + objects.
+   **As built (B7, 2026-12-08):** `scripts/scene_mode.py`: captures = the episode's first and last state from every
+   capture camera (`sim.capture.episode_configs`); variants `robot` (`reconstruct(cap, fixed=<asset robot links>)`:
+   fixed parts rendered but never optimised/densified/reset) and `full`; evaluated over the whole episode vs ManiSkill.
 3. **Real captures (stretch):** objects-only tabletop, phone walk-around before/after; SAM 2/3 masks; VGGT or COLMAP
    poses (mask moving objects); AprilTag for metric scale and table frame; end poses via ICP on Gaussian centres +
    photometric `refine_poses`.

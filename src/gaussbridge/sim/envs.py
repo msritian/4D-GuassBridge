@@ -85,6 +85,12 @@ class PickCubeCaptureEnv(_CaptureMixin, PickCubeEnv):
     task_id = "PickCube-v1"
 
 
+def rings_meta(rings=RINGS):
+    """JSON-able description of the capture rings, stored in captures' meta (gs.recon tells ring cameras from policy
+    cameras by these names)."""
+    return [vars(r) | {"target": list(r.target), "elevations_deg": list(r.elevations_deg)} for r in rings]
+
+
 def ring_coverage(rings=RINGS):
     """Approximate ground footprint of one pixel at each ring's target (metres), for documentation and tests."""
     return {r.name: float(2 * r.radius * np.tan(math.radians(r.fovy_deg) / 2) / r.size) for r in rings}

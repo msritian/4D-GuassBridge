@@ -27,7 +27,8 @@ Status: todo · in progress · done · blocked
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
-| B6–B8 | Amogh | todo | — | |
+| B7 Scene-mode reconstruction | Amogh | in progress (2026-12-08): code + laptop smoke done, 40 CHTC jobs to submit (`amogh/b7-scene-mode`) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below |
+| B6, B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
 | C3 Dataset + model | Shivam | in progress (2026-11-13): code done, overfit passed, memory check pending | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; see C3 below |
@@ -986,6 +987,36 @@ covers more of the frame (7.3% vs 4.9% interior pixels) and its interior is 1.2 
 Possible improvement if the DP appearance-gap arm shows it matters: add training configurations sampled from planner
 train-split states (captures cost 0.34 s each). Hand camera (StackCube only, not used downstream): the table's wood
 grain is blurred at a few cm (table Gaussians too coarse for the close view).
+
+## B7 — scene-mode reconstruction (start + end captures only)
+
+**Question:** how good is the 3D world if all we have is the two snapshots the method is conditioned on (the real use
+case, CLAUDE.md §7.2 use 2), instead of the asset model built from 8 random configurations?
+
+**What runs** (`scripts/scene_mode.py`, one test episode per job): capture the episode's **first and last state** from
+every capture camera (wide + close rings + policy cameras = 53 cameras for PickCube, 54 for StackCube; a phone
+walk-around stand-in), reconstruct, render **every step** of the episode from the policy cameras and compare with
+ManiSkill (as B5). Three rows per episode, same ground truth:
+* `asset`: the B4 asset model, not retrained (the B5 number for that episode; reference);
+* `robot`: robot links taken from the asset model (a real robot is a known, fixed asset), table + ground + objects
+  reconstructed from the 2 snapshots: `reconstruct(cap, fixed=asset.subset(robot links))`. Fixed parts are
+  rendered (occlusion) but get zero gradients (`freeze_grads`: params and `means2d`, so gsplat never densifies them),
+  no opacity reset, unbounded boxes; the returned model holds them exactly (gsplat's opacity pruning may drop a few
+  transparent ones during training: `fixed_pruned`, re-added at the end);
+* `full`: everything from the 2 snapshots.
+Metrics per camera: PSNR / SSIM / LPIPS over all frames, over the 2 captured frames (`ends`) and the rest
+(`between`: configurations never seen), and `obj_psnr` over the pixels ManiSkill labels as a task object (the
+cube's hidden faces show up there). Same 20 episodes per task as B5 (first 20 `*_00` test files; StackCube has no
+`20009_00`, so it ends at `20020_00`).
+
+**Laptop smoke** (PickCube `20000_00`, 1,500 iterations only, so numbers are not results): capture 5 s, ~80 s per
+reconstruction; base_camera all frames: asset 29.4 dB, robot 28.8, full 28.4 (ends 33.2: fits the 2 seen states);
+`fixed_pruned` 5.8k of ~200k robot Gaussians. Tests: fixed part bit-identical after `reconstruct`, masked reset,
+`freeze_grads`, `episode_configs`, segmentation render; 139 pass (excluding `test_export.py`, which needs mplib).
+
+**CHTC:** `chtc/scene_mode.sub` × `chtc/scene_mode.txt` (40 jobs: 20 PickCube + 20 StackCube), 30k iterations
+(`ReconConfig` defaults, as B4), outputs `scene_runs/<task>_<episode>.tar` = json + video
+(ManiSkill | asset | robot | full).
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 

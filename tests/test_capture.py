@@ -15,14 +15,18 @@ from gaussbridge.sim.capture import (
     capture_configs,
     capture_state,
     config_state,
+    episode_configs,
     load_captures,
+    make_policy_env,
     part_table,
     random_configs,
     reprojection_agreement,
     save_captures,
+    sim_render_episode,
 )
-from gaussbridge.sim.envs import OBJECTS, POLICY_CAMERAS, RINGS, capture_camera_names
+from gaussbridge.sim.envs import HOME_QPOS, OBJECTS, POLICY_CAMERAS, RINGS, capture_camera_names
 from gaussbridge.sim.kinematics import PandaFK
+from gaussbridge.trajectory import Episode
 
 pytestmark = pytest.mark.sim
 
@@ -144,3 +148,43 @@ def test_hand_camera_from_fk_matches_capture(stack_env):
     state = capture_state(stack_env, cameras=["hand_camera"])
     V = PandaFK("panda_wristcam", dtype=torch.float64).hand_camera_viewmat(state["qpos"].double())
     torch.testing.assert_close(V.float(), state["cameras"]["hand_camera"]["viewmat"], atol=1e-5, rtol=0)
+
+
+def _two_state_episode():
+    """StackCube Episode with 3 states: cubeA resting, then lifted 10 cm (end), cubeB resting throughout."""
+    q = np.tile(np.asarray(HOME_QPOS["panda_wristcam"], np.float32), (3, 1))
+    q[:, 0] = [0.0, 0.2, 0.4]
+    obj = np.zeros((3, 2, 7), np.float32)
+    obj[:, :, 3] = 1.0
+    obj[:, 0, :3] = [[0.05, -0.1, 0.02], [0.05, -0.1, 0.07], [0.05, -0.1, 0.12]]
+    obj[:, 1, :3] = [-0.05, 0.1, 0.02]
+    return Episode(q, np.ones(3, np.float32), obj, np.zeros((3, 2), bool),
+                   np.array([-0.615, 0, 0, 1, 0, 0, 0], np.float32), ["cubeA", "cubeB"],
+                   {"env_id": "StackCube-v1", "robot_uid": "panda_wristcam", "seed": 0})
+
+
+def test_episode_configs_capture_the_start_and_end_states(stack_env):
+    """B7: scene mode captures exactly an episode's first and last state."""
+    ep = _two_state_episode()
+    cfgs = episode_configs(ep)
+    assert [c["floating"].tolist() for c in cfgs] == [[False, False], [True, False]]
+    cap = capture_configs(stack_env, cfgs, ["train", "train"], cameras=["base_camera", "wide_e45_a00"])
+    names = cap["part_names"]
+    for r, t in enumerate((0, 2)):
+        torch.testing.assert_close(cap["qpos"][r], torch.as_tensor(ep.robot_qpos[t]), atol=1e-6, rtol=0)
+        torch.testing.assert_close(cap["part_T"][r, names.index("cubeA"), :3, 3], torch.as_tensor(ep.obj_pose[t, 0, :3]),
+                                   atol=1e-6, rtol=0)
+
+
+def test_sim_render_episode_segmentation_labels_the_objects():
+    env = make_policy_env("StackCube-v1", obs_mode="rgb+segmentation")
+    ep = _two_state_episode()
+    rgb, seg = sim_render_episode(env, ep, steps=[0, 2], segmentation=True)
+    names = [p.name for p in part_table(env)]
+    env.close()
+    assert set(rgb) == set(seg) == set(POLICY_CAMERAS["StackCube-v1"])
+    b = seg["base_camera"]
+    assert b.shape == rgb["base_camera"].shape[:3] and b.dtype == torch.int16
+    a = names.index("cubeA")
+    ya, yb = ((b[i] == a).nonzero().float().mean(0)[0] for i in (0, 1))
+    assert (b == a).any(1).any(1).all() and ya > yb + 1  # cubeA visible in both; lifted -> higher in the image

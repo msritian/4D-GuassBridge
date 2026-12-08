@@ -46,8 +46,9 @@ def render(splats, part_T, viewmats, Ks, width, height, background=None, feature
 def load_scene(path):
     """scene.json written next to an asset model by scripts/train_recon.py (`gs.recon.scene_info`):
     {"task", "robot_uid", "static_part_T": {name: [4,4]}, "cameras": {uid: {"K", "width", "height",
-    "viewmat" (fixed camera) | "mount": "hand_camera"}}}. Matrices become float32 tensors."""
-    d = json.loads(Path(path).read_text(encoding="utf-8"))
+    "viewmat" (fixed camera) | "mount": "hand_camera"}}}. Matrices become float32 tensors. `path` may also be the
+    `scene_info` dict itself (B7 builds it in memory)."""
+    d = json.loads(json.dumps(path) if isinstance(path, dict) else Path(path).read_text(encoding="utf-8"))
     d["static_part_T"] = {k: torch.tensor(v, dtype=torch.float32) for k, v in d["static_part_T"].items()}
     for c in d["cameras"].values():
         c["K"] = torch.tensor(c["K"], dtype=torch.float32)
