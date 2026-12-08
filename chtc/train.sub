@@ -41,10 +41,11 @@ output = logs/$(run)_$(Cluster).out
 error  = logs/$(run)_$(Cluster).err
 
 # config, run name, task (release file prefix), minutes per segment before checkpoint + restart, extra overrides
+# 30-minute segments: backfill GPUs evict jobs (code 1011, 2026-12-08) and only a finished segment saves progress
 # History: trial_stackcube_dev (8549894, dev data, 3k steps) used episodes tars from pack.sh.
 # 2026-12-07: PickCube full data (downstream task since A5), jitter fixes A (uniform tau) + E (feature standardisation)
 # vs A only (safety run, and the E ablation).
 queue config, run, task, minutes, extra from (
-  configs/train/pickcube_v1.yaml, pick_v1_norm, PickCube-v1, 120,
-  configs/train/pickcube_v1.yaml, pick_v1_nonorm, PickCube-v1, 120, --set model.feature_norm=false
+  configs/train/pickcube_v1.yaml, pick_v1_norm, PickCube-v1, 30,
+  configs/train/pickcube_v1.yaml, pick_v1_nonorm, PickCube-v1, 30, --set model.feature_norm=false
 )
