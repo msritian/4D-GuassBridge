@@ -1,0 +1,33 @@
+# C8: §10.1 motion-quality table of a trained model on the test split (100 starts x 16 refs, release data-a4-v1).
+# On the submit node: cd ~/gaussbridge/eval && mkdir -p logs && cp ../train/<run>.tar.gz . && condor_submit eval_motion.sub
+
+universe                = container
+container_image         = docker://pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+executable              = eval_motion.sh
+arguments               = $(run).tar.gz $(task)_episodes_test.tar $(run)_test --methods refs,straight,model,guided,filtered,forward $(extra)
+release                 = https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1
+transfer_input_files    = gb_code.tar.gz, $(run).tar.gz, $(release)/$(task)_episodes_test.tar
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = $(run)_test.tar
+
+request_gpus            = 1
++WantGPULab             = true
++GPUJobLength           = "short"
++is_resumable           = true
+gpus_minimum_memory     = 20G
+gpus_minimum_capability = 8.0
+gpus_maximum_capability = 9.0
+request_cpus            = 4
+request_memory          = 16GB
+request_disk            = 10GB
+
+log    = logs/$(run)_$(Cluster).log
+output = logs/$(run)_$(Cluster).out
+error  = logs/$(run)_$(Cluster).err
+
+# run (train.sub run name), task (release prefix), extra eval_motion.py arguments
+queue run, task, extra from (
+  pick_v1_norm, PickCube-v1,
+  pick_v1_nonorm, PickCube-v1,
+)
