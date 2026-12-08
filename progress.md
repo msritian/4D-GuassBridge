@@ -451,8 +451,13 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   generated-motion arm (R-N + G-M) can approach.
 * **Varied motions still help less at N = 50** (+12 points vs +53 for canonical), as in A6 at N = 10/25.
 * Rendering inside the DP job worked on CHTC (`1/100 31000_00.npz: 82 -> 82 steps`, no errors); jobs took ~63 min.
-* Not done: arms with generated motions (G-M, filtered, sim-rendered), straight-line (needs an exporter option to
-  keep motions whose re-simulation fails) — wait for C9.
+* Figure: `results/a7/success_vs_n.png` (`scripts/plot_a7.py`, numbers copied from this table).
+* **Straight-line arm (running, 2026-12-08, cluster 9321612):** R-10 / R-25 + 100 straight-line motions (SL-100) between
+  the same starts and ends as P-100 (`scripts/make_straight.py`: full goal, joints linear, gripper closes half way, cube
+  never carried; same duration), shipped as `dp_inputs/PickCube-v1_episodes_straight.tar`. They all fail the task
+  (local check 0/5), so the exporter keeps them with `--keep-failed` (`KEEP_FAILED=1`, `keep_failed=1` in
+  `dp_mix.sub`; the json marks them `success: false`). Expect ≤ R-N: bad motions must not help.
+* Not done: arms with generated motions (G-M, filtered, sim-rendered) — wait for C9.
 
 ## A6 — DP exporter for generated demos (done, 2026-12-07)
 
