@@ -28,7 +28,8 @@ Status: todo · in progress · done · blocked
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
 | B7 Scene-mode reconstruction | Amogh | in progress (2026-12-08): code + laptop smoke done, 40 CHTC jobs to submit (`amogh/b7-scene-mode`) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below |
-| B6, B8 | Amogh | todo | — | |
+| B6 Labels: flow + tracks; 4D generation chain | Amogh | in progress (2026-12-08): code + laptop checks done, CHTC `gen4d` jobs to submit (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
+| B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
 | C3 Dataset + model | Shivam | in progress (2026-11-13): code done, overfit passed, memory check pending | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; see C3 below |
@@ -1017,6 +1018,54 @@ reconstruction; base_camera all frames: asset 29.4 dB, robot 28.8, full 28.4 (en
 **CHTC:** `chtc/scene_mode.sub` × `chtc/scene_mode.txt` (40 jobs: 20 PickCube + 20 StackCube), 30k iterations
 (`ReconConfig` defaults, as B4), outputs `scene_runs/<task>_<episode>.tar` = json + video
 (ManiSkill | asset | robot | full).
+
+## B6 + 4D generation — start + end captures -> many 4D trajectories (2026-12-08, `amogh/b6-4d-generation`)
+
+**Goal:** the project's output end to end (CLAUDE.md §0): from one episode's start and end, a Gaussian world at every
+step of many different motions, rendered from any camera with RGB, depth, part labels, flow and point tracks.
+Until now each stage existed alone (B4/B7 worlds, C6 sampler, B5 renderer) and no generated motion had been rendered.
+
+**Chain** (`chtc/gen4d.sh`, one test episode per job):
+1. **World** from the episode's start + end captures (B7 `scene_mode.py --variants robot --save`: robot links from the
+   asset, table/ground/objects from the 2 snapshots; also writes that episode's B7 row), or the asset model.
+2. **Motions:** `scripts/sample.py` (Shivam, C6) with the trained model: S = 32 samples between the same start and
+   the objects' end (robot end free), filters, k = 8 by farthest-point selection. Skipped while there is no model.
+3. **4D:** `scripts/render_4d.py` poses the world along the reference and every sample: policy cameras + 2 novel
+   orbit views (capture-ring radius, 35° elevation); per motion `<name>.4d.npz` (policy cameras: rgb, depth,
+   label, optical flow, scene flow, valid mask, 2D tracks + visibility; 3D tracks), `grid.mp4` (rows = reference,
+   samples; columns = cameras), `paths.png` (TCP solid, objects dashed over the start frame), `summary.json`
+   (start/end error vs the reference, APD).
+4. **Label check (B6 acceptance)** vs ManiSkill on the reference episode: `scripts/eval_labels.py`.
+
+**B6 labels** (`gs/render.py`): `render_episode(..., flow=True)` renders two extra feature-channel groups per
+Gaussian, alpha-normalised, where alpha > 0.5: scene flow μ_w(t+1) − μ_w(t) and optical flow = its projection in
+camera(t+1) minus in camera(t) (so a moving hand camera is included). Tracks: query points = rendered **surface**
+points of every moving part (`track_points` → `surface_points`: on the visible surface, not the cubes' interior
+blobs), posed by FK / object poses, projected; visible = in front, inside the image, |z − rendered depth| < 1 cm.
+
+**Laptop checks** (B4 asset models, test episode `20000_00`, one per task; not the CHTC numbers):
+
+| task / camera | object track points on ManiSkill's mask of their part: pixel / within 1 px | robot: pixel / 1 px | warp error on moving pixels, our flow vs zero flow (0–255) | all surface pixels |
+|---|---|---|---|---|
+| PickCube base | 94.9% / 100% | 88.8% / 99.97% | **6.46 vs 9.55** | 0.76 vs 0.73 |
+| StackCube base | 89.7% / 100% | 92.3% / 99.97% | **7.08 vs 11.47** | 0.67 vs 0.65 |
+| StackCube hand | 98.6% / 100% | 92.6% / 94.8% | **4.38 vs 9.10** | 3.47 vs 6.35 |
+
+* Tracks: within 1 px every visible object point is on its own cube. The strict-pixel rate is limited by resolution:
+  a base_camera pixel is ~3.5 mm, a cube ~10 px wide, so surface points within half a pixel of its silhouette fall on
+  the neighbour pixel (stricter surface sampling, alpha 0.9/0.99, or a 5 mm depth tolerance do not change this
+  consistently). The close hand camera reaches 98.6%. Read the B6 "> 98%" acceptance at 1 px.
+* Flow: on moving pixels it explains ManiSkill's next frame 32–52% better than zero flow (acceptance met). Over all
+  surface pixels of the fixed camera it is a wash: most are static, and sub-pixel flows on slowly moving parts only
+  add bilinear blur against aliased ground truth.
+* Pipeline smoke with an untrained motion model (random weights from `shivam/c4-full-training`, `--no-filter`): sampler
+  output → render_4d works; samples start exactly at the episode's start (µm) and the objects end exactly at its end.
+  Rendering ~30–40 ms per 128² frame on the RTX 4060 laptop; a 4D bundle is ~10–25 MB per motion (policy cameras).
+
+**CHTC:** `chtc/gen4d.sub` × `chtc/gen4d.txt` (now: 3 PickCube + 3 StackCube episodes, scene mode, no motion run:
+world + reference 4D + labels). With a motion run add lines `<task> <episode> scene <run> <ckpt file> [sample.py
+args]`, copy the run tar to `motion_runs/`, and archive a commit that includes Shivam's sampler and model code.
+Outputs `gen4d_runs/<task>_<episode>_<mode>_<run>.tar`.
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 

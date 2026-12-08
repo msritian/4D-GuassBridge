@@ -115,7 +115,7 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: render 20 planner test episodes and compare with ManiSkill renders (`replay --use-env-states -o rgb`):
   PSNR/SSIM/LPIPS table (§10.2, asset mode); side-by-side video committed.
 
-### B6 Labels: flow and tracks — deps B5 — Status: todo
+### B6 Labels: flow and tracks — deps B5 — owner: Amogh — Status: in progress (2026-12-08; code + laptop checks done, CHTC `gen4d` runs pending; also the start + end -> 4D chain `scripts/render_4d.py`), see progress.md "B6 + 4D generation"
 - Scene flow / optical flow / 3D + 2D tracks + visibility (§7.3).
 - Acceptance: tracks of cube Gaussians stay on the cube mask in > 98% visible frames; optical flow warps frame t to
   t+1 with lower photometric error than zero flow.

@@ -102,3 +102,81 @@ def test_scene_info_round_trip(tmp_path):
     scene = load_scene(tmp_path / "scene.json")
     assert torch.allclose(scene["cameras"]["base_camera"]["viewmat"], vm_fixed)
     assert torch.allclose(scene["cameras"]["hand_camera"]["K"], K)
+
+
+# ---------------------------------------------------------------- B6: flow, tracks, novel cameras
+def _static_robot_episode(T=3, dx=0.03):
+    """Robot still, cube translating dx per step along x."""
+    ep = _episode(T)
+    ep.robot_qpos[:] = ep.robot_qpos[0]
+    ep.obj_pose[:, 0, 0] = np.arange(T) * dx
+    return ep
+
+
+def test_flow_of_a_translating_cube_and_a_still_robot():
+    from gaussbridge.gs.render import project_clamped
+    s, scene = _splats(), _scene()
+    dx = 0.03
+    ep = _static_robot_episode(dx=dx)
+    out = render_episode(s, scene, ep, cameras=["base_camera"], labels=True, flow=True, backend="dense")["base_camera"]
+    assert out["flow"].shape == (3, 32, 32, 2) and out["scene_flow"].shape == (3, 32, 32, 3)
+    cube, hand = PARTS.index("cube"), PARTS.index("panda_hand")
+    lab, sf, fl = out["label"][0], out["scene_flow"][0], out["flow"][0]
+    on_cube = lab == cube
+    assert on_cube.sum() > 5
+    # every cube Gaussian moves by exactly (dx, 0, 0): the alpha-normalised scene flow is dx wherever only cube
+    # Gaussians are blended; part-boundary pixels mix in the table/robot, so test the median
+    assert torch.allclose(sf[on_cube].median(0).values, torch.tensor([dx, 0.0, 0.0]), atol=0.1 * dx)
+    # optical flow = the cube Gaussians' projected displacement (base camera fixed)
+    vm, K = scene["cameras"]["base_camera"]["viewmat"], scene["cameras"]["base_camera"]["K"]
+    mu = s.params["means"][s.part_id == cube] + torch.tensor([0.0, 0.0, 0.02])
+    duv = project_clamped(mu + torch.tensor([dx, 0.0, 0.0]), vm, K)[0] - project_clamped(mu, vm, K)[0]
+    med = fl[on_cube].median(0).values
+    assert (med - duv.median(0).values).norm() < 0.15 * duv.norm(dim=-1).median()
+    # the robot does not move: no flow on its pixels; the last state has no next state: zero everywhere
+    on_hand = lab == hand
+    if on_hand.any():
+        assert fl[on_hand].abs().max() < 1e-4 and sf[on_hand].abs().max() < 1e-6
+    assert out["flow"][-1].abs().max() == 0 and out["valid"][0].any()
+
+
+def test_episode_tracks_positions_projection_and_occlusion():
+    from gaussbridge.gs.render import episode_tracks
+    s, scene = _splats(), _scene()
+    ep = _static_robot_episode()
+    pts = {"cube": torch.tensor([[0.0, 0.0, 0.02], [0.01, -0.01, 0.0]])}
+    tr = episode_tracks(s, scene, ep, pts, cameras=["base_camera"])
+    assert tr["xyz"].shape == (3, 2, 3) and tr["part"].tolist() == [PARTS.index("cube")] * 2
+    Tc = G.pose7_to_matrix(torch.as_tensor(ep.obj_pose[:, 0]))
+    assert torch.allclose(tr["xyz"][:, 0], Tc[:, :3, 3] + Tc[:, :3, :3] @ pts["cube"][0], atol=1e-6)
+    vm, K = scene["cameras"]["base_camera"]["viewmat"], scene["cameras"]["base_camera"]["K"]
+    uv, z = G.project(tr["xyz"], vm, K)
+    b = tr["base_camera"]
+    assert torch.allclose(b["uv"], uv, atol=1e-4) and torch.allclose(b["z"], z, atol=1e-6) and b["vis"].all()
+    # occlusion: a depth map equal to the points' depth keeps them visible, one 5 cm nearer hides them
+    for off, expect in ((0.0, True), (-0.05, False)):
+        depth = b["z"].max().expand(3, 32, 32).clone()
+        depth[:] = b["z"][:, :1, None] + off  # point 0's depth everywhere
+        r = {"base_camera": {"depth": depth}}
+        vis = episode_tracks(s, scene, ep, {"cube": pts["cube"][:1]}, renders=r)["base_camera"]["vis"]
+        assert bool(vis.all()) is expect
+
+
+def test_track_points_lie_on_the_rendered_surface():
+    from gaussbridge.gs.render import track_points
+    s = _splats()
+    pts = track_points(s, n=16, backend="dense")
+    assert set(pts) == {"panda_link0", "panda_hand", "cube"}  # moving parts with Gaussians (not tcp, not table)
+    assert all(p.shape == (16, 3) for p in pts.values())
+    assert pts["cube"].abs().max() < 0.04  # within the cube's Gaussians (±2 cm + their size)
+
+
+def test_orbit_cameras_look_at_the_centre():
+    from gaussbridge.gs.render import orbit_cameras
+    cams = orbit_cameras(4, center=(-0.15, 0.0, 0.15), size=64)
+    assert list(cams) == ["orbit_0", "orbit_1", "orbit_2", "orbit_3"]
+    for c in cams.values():
+        uv, z = G.project(torch.tensor([[-0.15, 0.0, 0.15]]), c["viewmat"], c["K"])
+        assert torch.allclose(uv, torch.tensor([[32.0, 32.0]]), atol=1e-3) and abs(float(z) - 1.1) < 1e-4
+    eye = G.viewmat_to_campos(cams["orbit_0"]["viewmat"])
+    assert eye[0] > -0.15 and abs(float(eye[1])) < 1e-6  # azimuth 0 = +x side

@@ -1,0 +1,6 @@
+PickCube-v1 20000_00 scene none none
+PickCube-v1 20001_00 scene none none
+PickCube-v1 20002_00 scene none none
+StackCube-v1 20000_00 scene none none
+StackCube-v1 20001_00 scene none none
+StackCube-v1 20002_00 scene none none

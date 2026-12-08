@@ -96,37 +96,142 @@ def camera_viewmats(scene, ep, fk, cameras=None):
     return out
 
 
+def project_clamped(points, viewmat, K, near=0.01):
+    """G.project with camera z clamped to >= near (points behind the camera get finite, meaningless pixels; they are
+    culled by the rasteriser anyway). -> uv [..., N, 2], z [..., N] (unclamped)."""
+    pc = points @ viewmat[..., :3, :3].transpose(-1, -2) + viewmat[..., None, :3, 3]
+    z = pc[..., 2]
+    uvw = pc @ K.transpose(-1, -2)
+    return uvw[..., :2] / z.clamp_min(near)[..., None], z
+
+
 @torch.no_grad()
-def render_episode(splats, scene, ep, env=None, cameras=None, steps=None, depth=False, labels=False, fk=None,
-                   backend="auto"):
-    """Render an Episode (planner demo or generated motion) from the policy cameras, the way ManiSkill shows it to a
-    policy. -> {uid: {"rgb": uint8 [T,H,W,3], "depth": float32 [T,H,W] m (if depth), "label": int16 [T,H,W] part
-    index, -1 = none (if labels)}} as CPU tensors. `steps` = indices of the states to render (default all)."""
+def render_episode(splats, scene, ep, env=None, cameras=None, steps=None, depth=False, labels=False, flow=False,
+                   fk=None, backend="auto"):
+    """Render an Episode (planner demo or generated motion) from the scene's cameras (policy cameras, plus any added
+    with `orbit_cameras`). -> {uid: {"rgb": uint8 [T,H,W,3], "depth": float32 [T,H,W] m (if depth),
+    "label": int16 [T,H,W] part index, -1 = none (if labels), "flow": float32 [T,H,W,2], "scene_flow": float32
+    [T,H,W,3], "valid": bool [T,H,W] (if flow)}} as CPU tensors. `steps` = indices of the states to render (default
+    all).
+
+    B6 (CLAUDE.md §7.3) flow, from state t to state t+1 of the episode (zero at the last state):
+      scene_flow  world displacement of the surface seen at a pixel, μ_w(t+1) − μ_w(t) per Gaussian, alpha-normalised
+      flow        optical flow in pixels (du right, dv down): each Gaussian's projection in camera(t+1) minus its
+                  projection in camera(t), alpha-normalised, so a moving hand camera is included. Pixel p of frame t
+                  shows what frame t+1 shows at p + flow(p).
+    Both are averages over the Gaussians blended at a pixel: exact for rigid parts away from part boundaries; set
+    only where alpha > 0.5 (`valid`), 0 elsewhere (sky / far ground come from the EnvMap and have no flow)."""
     from gaussbridge.sim.kinematics import PandaFK  # pytorch_kinematics only; no ManiSkill
     fk = fk or PandaFK(ep.meta.get("robot_uid") or scene["robot_uid"])
     part_T = episode_part_T(splats, scene, ep, fk)
+    T = len(part_T)
     vms = camera_viewmats(scene, ep, fk, cameras)
-    steps = range(len(part_T)) if steps is None else list(steps)
-    feats = splats.part_onehot() if labels else None
+    steps = range(T) if steps is None else list(steps)
+    onehot = splats.part_onehot() if labels else None
+    means = {}
+
+    def world_means(t):
+        if t not in means:
+            means[t] = splats.world(part_T[t])["means"]
+        return means[t]
+
     out = {}
     for uid, vm in vms.items():
         c = scene["cameras"][uid]
         K, W, H = c["K"].to(splats.device), c["width"], c["height"]
-        rgb, dep, lab = [], [], []
+        vm = vm.to(splats.device)
+        rgb, dep, lab, flo, sfl, val = [], [], [], [], [], []
         for t in steps:
-            o = render(splats, part_T[t], vm[t:t + 1].to(splats.device), K[None], W, H, features=feats, env=env,
-                       backend=backend)
+            feats = [onehot] if labels else []
+            if flow:
+                n = min(t + 1, T - 1)
+                a, b = world_means(t), world_means(n)
+                uv_a, _ = project_clamped(a, vm[t], K)
+                uv_b, _ = project_clamped(b, vm[n], K)
+                feats += [b - a, uv_b - uv_a]
+            f = torch.cat(feats, -1) if feats else None
+            o = render(splats, part_T[t], vm[t:t + 1], K[None], W, H, features=f, env=env, backend=backend)
             rgb.append((o["rgb"][0].clamp(0, 1) * 255).round().to(torch.uint8).cpu())
+            a = o["alpha"][0, ..., 0]
             if depth:
                 dep.append(o["depth"][0, ..., 0].cpu())
             if labels:
-                a = o["alpha"][0, ..., 0]
-                lab.append(torch.where(a > 0.5, o["features"][0].argmax(-1), -1).to(torch.int16).cpu())
+                lab.append(torch.where(a > 0.5, o["features"][0, ..., :splats.num_parts].argmax(-1), -1)
+                           .to(torch.int16).cpu())
+            if flow:
+                ok = a > 0.5
+                fl = torch.where(ok[..., None], o["features"][0, ..., -5:] / a.clamp_min(1e-6)[..., None], 0.0)
+                sfl.append(fl[..., :3].cpu())
+                flo.append(fl[..., 3:].cpu())
+                val.append(ok.cpu())
         out[uid] = {"rgb": torch.stack(rgb)}
         if depth:
             out[uid]["depth"] = torch.stack(dep)
         if labels:
             out[uid]["label"] = torch.stack(lab)
+        if flow:
+            out[uid].update(flow=torch.stack(flo), scene_flow=torch.stack(sfl), valid=torch.stack(val))
+    return out
+
+
+def orbit_cameras(n=4, elevation_deg=35.0, radius=1.1, center=(-0.15, 0.0, 0.15), size=256, fovy_deg=60.0,
+                  azimuth0_deg=0.0, prefix="orbit"):
+    """n novel fixed cameras on a circle around the workspace (the wide capture ring's radius, centre, resolution and
+    field of view, CLAUDE.md §7.2), azimuths azimuth0 + k·360/n measured from +x. -> {uid: scene camera dict}; add
+    them to `scene["cameras"]` to render an episode from views no policy camera has."""
+    K = G.fov_to_K(math.radians(fovy_deg), size, size)
+    el = math.radians(elevation_deg)
+    cx, cy, cz = center
+    out = {}
+    for k in range(n):
+        az = math.radians(azimuth0_deg + 360.0 * k / n)
+        eye = (cx + radius * math.cos(el) * math.cos(az), cy + radius * math.cos(el) * math.sin(az),
+               cz + radius * math.sin(el))
+        out[f"{prefix}_{k}"] = {"K": K, "width": size, "height": size, "viewmat": G.look_at_viewmat(eye, center)}
+    return out
+
+
+def track_points(splats, parts=None, n=64, seed=0, backend="auto"):
+    """3D track query points: {part: canonical-frame SURFACE points [n,3]} (`surface_points`, so they lie where the
+    part is seen, not on interior blobs). Default parts = every robot link and object that has Gaussians (the parts
+    that move)."""
+    counts = splats.counts()
+    if parts is None:
+        parts = [p for p, k in zip(splats.part_names, splats.part_kinds) if k in ("robot", "object") and counts[p]]
+    return {p: surface_points(splats, p, n=n, seed=seed, backend=backend)[:, :3] for p in parts}
+
+
+@torch.no_grad()
+def episode_tracks(splats, scene, ep, points, renders=None, cameras=None, tol=0.01, near=0.01, fk=None):
+    """B6 3D + 2D point tracks of an Episode (CLAUDE.md §7.3). points: {part: canonical [Q_p,3]} (`track_points`).
+    -> {"part": int64 [Q] part index (splats order), "xyz": float32 [T,Q,3] world positions T_p(t)·x,
+        uid: {"uv": [T,Q,2] pixels, "z": [T,Q] camera depth, "vis": bool [T,Q]}} for every camera in `renders`
+    (or `cameras`). Visible = in front of the camera, inside the image and, when `renders[uid]["depth"]` (all steps,
+    from render_episode(depth=True)) is given, |z − rendered depth at floor(uv)| < tol (1 cm): not occluded."""
+    from gaussbridge.sim.kinematics import PandaFK
+    fk = fk or PandaFK(ep.meta.get("robot_uid") or scene["robot_uid"])
+    part_T = episode_part_T(splats, scene, ep, fk).cpu()  # [T,P,4,4]
+    pid = torch.cat([torch.full((len(x),), splats.part_index(p), dtype=torch.long) for p, x in points.items()])
+    pts = torch.cat([x.float().cpu() for x in points.values()])  # [Q,3]
+    Tq = part_T[:, pid]  # [T,Q,4,4]
+    xyz = (Tq[..., :3, :3] @ pts[None, :, :, None]).squeeze(-1) + Tq[..., :3, 3]
+    out = {"part": pid, "xyz": xyz}
+    uids = list(renders) if renders is not None else (cameras or list(scene["cameras"]))
+    vms = camera_viewmats(scene, ep, fk, uids)
+    for uid in uids:
+        c = scene["cameras"][uid]
+        uv, z = project_clamped(xyz, vms[uid].cpu().float(), c["K"].float(), near)
+        W, H = c["width"], c["height"]
+        vis = (z > near) & (uv[..., 0] >= 0) & (uv[..., 0] < W) & (uv[..., 1] >= 0) & (uv[..., 1] < H)
+        d = None if renders is None else renders[uid].get("depth")
+        if d is not None:
+            if len(d) != len(xyz):
+                raise ValueError("occlusion test needs the depth of every step")
+            col = uv[..., 0].floor().long().clamp(0, W - 1)
+            row = uv[..., 1].floor().long().clamp(0, H - 1)
+            Dpix = d[torch.arange(len(d))[:, None], row, col]
+            vis &= (Dpix - z).abs() < tol
+        out[uid] = {"uv": uv, "z": z, "vis": vis}
     return out
 
 
