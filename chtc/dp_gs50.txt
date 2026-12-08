@@ -1,0 +1,3 @@
+50 1 100 dp_inputs/PickCube-v1_episodes_policy_canon_new.tar *.npz P100gs
+50 2 100 dp_inputs/PickCube-v1_episodes_policy_canon_new.tar *.npz P100gs
+50 3 100 dp_inputs/PickCube-v1_episodes_policy_canon_new.tar *.npz P100gs
