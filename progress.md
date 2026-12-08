@@ -457,6 +457,8 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   never carried; same duration), shipped as `dp_inputs/PickCube-v1_episodes_straight.tar`. They all fail the task
   (local check 0/5), so the exporter keeps them with `--keep-failed` (`KEEP_FAILED=1`, `keep_failed=1` in
   `dp_mix.sub`; the json marks them `success: false`). Expect ≤ R-N: bad motions must not help.
+* **Gaussian images at N = 50 (running, 2026-12-08, cluster 9322616, `chtc/dp_gs50.txt`):** completes the
+  comparison with R-50 + P-100 (93.3%).
 * Not done: arms with generated motions (G-M, filtered, sim-rendered) — wait for C9.
 
 ## A6 — DP exporter for generated demos (done, 2026-12-07)
