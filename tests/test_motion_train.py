@@ -141,3 +141,10 @@ def test_feature_norm_stats_travel_with_the_weights(data_dirs, tmp_path):
     assert torch.equal(m.feat_mean, mean) and torch.equal(m.feat_std, std)
     off = Trainer(tiny_config(data_dirs, ["model.feature_norm=false"]), tmp_path / "off", device="cpu")
     assert not hasattr(off.model, "feat_mean")
+
+
+def test_keep_every_keeps_milestone_checkpoints(data_dirs, tmp_path):
+    run = tmp_path / "run"
+    t = Trainer(tiny_config(data_dirs, ["log.keep_every=8", "log.ckpt_every=2"]), run, device="cpu")
+    assert t.fit(log=lambda s: None) == "done"
+    assert [p.name for p in checkpoints(run / "ckpt")] == ["ckpt_0000008.pt", "ckpt_0000010.pt", "ckpt_0000012.pt"]

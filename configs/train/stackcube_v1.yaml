@@ -14,19 +14,20 @@ model:                                      # MotionDiT, about 30 M parameters
   depth: 8
   heads: 6
   mlp_ratio: 4
+  qk_norm: true                             # LayerNorm on attention q, k (stability: runs without it blew up at ~45k)
   feature_norm: true                        # standardise features by train mean/std (progress.md, jitter fix E)
 loss:                                       # flow_loss options
   p_uniform: 0.3                            # share of uniform tau (jitter fix A: trains the low-noise end)
   w_vel: 0.0                                # smoothness losses on x0_hat (fix B: off, did not help)
   w_acc: 0.0
 optim:
-  lr: 2.0e-4
+  lr: 1.0e-4                                # 2e-4 + no QK-norm diverged after ~45k steps (2026-12-08)
   weight_decay: 0.01
   warmup: 2000
   min_lr_ratio: 0.0                         # cosine decays to lr * this at the last step
   grad_clip: 1.0
   batch: 256
-  steps: 150000
+  steps: 50000                             # best val samples were at 30-50k in the 100k runs (2026-12-08)
   bf16: true                                # GPU only; ignored on CPU
   ema: 0.999
 log:
@@ -38,6 +39,7 @@ log:
   sample_steps: 40
   ckpt_every: 2000
   keep_ckpts: 2
+  keep_every: 10000                         # also keep these (choose the best by val samples)
 wandb:
   enabled: false                            # optional, off until the team project exists (CLAUDE.md §15)
   project: null

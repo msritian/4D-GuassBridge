@@ -215,6 +215,22 @@ Results: `/staging/s/smittal39/gaussbridge/trial_stackcube_dev.tar.gz`.
 * Runs: `pick_v1_norm` (A + E) and `pick_v1_nonorm` (A only: safety run and the E ablation). Their val losses are
   in different spaces and not comparable; compare the val sample metrics (jerk, coverage, minADE).
 
+**Result of the first full-data runs (2026-12-08): good until ~50k steps, then diverged.** Val samples every 10k
+(object goal, EMA, 20 val starts × 16 samples):
+
+| run | best step | minADE / cov@3cm / prec@3cm / APD / jerk at best | at 100k |
+|---|---|---|---|
+| PickCube A+E (9320263.0) | 30k | 1.77 cm / 0.96 / 0.90 / 3.6 cm / **236** | 3.21 cm / 0.36 / 0.24 / 4.9 cm / 7.2e5 |
+| StackCube A+E (9320287.0) | 50k | 1.61 cm / 0.99 / 0.98 / 2.8 cm / **175** | 2.96 cm / 0.61 / 0.48 / 4.3 cm / 2.1e5 |
+| PickCube A only (9320263.1, cancelled at 86k) | — | 10k: 2.74 cm / 0.73 / 0.51 / 4.8 cm / 2.5e4 (A+E at 10k: 4.9e3) | diverged too |
+
+Cause: **gradient explosion**, not resuming (pauses at 40k/80k) and not fix E (the A-only run diverged as well).
+Gradient norms (before clipping) jump from ~0.3 to 1e6–1e12 from ~45k (PickCube) / ~54k (StackCube), the training
+loss doubles and never recovers. Only the last two checkpoints were kept, so the good 30–50k models are lost.
+Fix (runs of 2026-12-08): **QK-norm** (LayerNorm of attention queries and keys per head, `model.qk_norm`), lr 1e-4,
+50k steps, and every 10k-th checkpoint kept (`log.keep_every`) to choose the best by val samples.
+Fix E looked right while it lasted: at 10k the A+E PickCube run had 5× lower jerk and better coverage than A only.
+
 ## C5 — metrics + evaluation harness (Shivam)
 
 * `eval/metrics.py`: tracks = TCP (FK) + object centres on the 128-step grid; `ade`, `min_ade`, `coverage`, `precision`

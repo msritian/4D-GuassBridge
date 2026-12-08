@@ -265,3 +265,16 @@ def test_old_models_have_no_feature_norm():
     MotionDiT(**old.config).load_state_dict(old.state_dict())
     new = MotionDiT(d_model=32, depth=1, heads=2, feature_norm=True)
     MotionDiT(**new.config).load_state_dict(new.state_dict())   # buffers come back through the config
+
+
+def test_qk_norm_option_and_old_configs():
+    """qk_norm adds per-head LayerNorms to queries and keys; configs without the key build the old model."""
+    old = MotionDiT(d_model=32, depth=1, heads=2)
+    assert "qk_norm" not in old.config and not any("q_norm" in n for n, _ in old.named_parameters())
+    new = MotionDiT(d_model=32, depth=1, heads=2, qk_norm=True)
+    assert new.config["qk_norm"] and any("q_norm" in n for n, _ in new.named_parameters())
+    MotionDiT(**new.config).load_state_dict(new.state_dict())
+    batch = make_batch()
+    loss, _ = flow_loss(new, batch, torch.Generator().manual_seed(0))
+    loss.backward()
+    assert all(p.grad is not None for p in new.parameters() if p.requires_grad)

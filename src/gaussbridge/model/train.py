@@ -180,8 +180,10 @@ class Trainer:
 
     def save(self):
         save_atomic(self.state(), self.ckpt_dir / f"ckpt_{self.step:07d}.pt")
+        keep_every = self.cfg["log"].get("keep_every") or 0  # also keep every keep_every-th step (pick the best later)
         for old in checkpoints(self.ckpt_dir)[:-self.cfg["log"]["keep_ckpts"]]:
-            old.unlink()
+            if not (keep_every and int(old.stem.split("_")[1]) % keep_every == 0):
+                old.unlink()
 
     def resume(self):
         """Load the newest checkpoint of this run, if any. Returns the step resumed from (0 = fresh start)."""
