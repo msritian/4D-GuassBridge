@@ -143,39 +143,39 @@ Status legend: todo · in progress · blocked · done
   TCP, hand camera viewmat; batch-flattening.
 - Acceptance: FK vs simulator link poses < 1e-5 m for 50 random configs (both robots).
 
-### C3 Dataset + model — deps C1, A2 (small shard ok) — owner: Shivam — Status: in progress (branch shivam/c3-c4-c5-model-training-eval; open items: progress.md "C3–C5 open items")
+### C3 Dataset + model — deps C1, A2 (small shard ok) — owner: Shivam — Status: done (2026-11-14, PR #10), see progress.md
 - `model/dataset.py` (§6.3–6.4, endpoint-noise augmentation, analytic cube shapes until B4), `model/encoders.py`,
   `model/dit.py` (§8.1), `model/flow.py` (§8.2 loss, §8.3 sampler without guidance).
 - Acceptance: overfit 10 episodes (loss → ~0); sampled endpoints equal conditioning exactly (max abs diff 0);
   forward pass on batch 256 fits a 40 GB GPU in bf16.
 
-### C4 Training pipeline — deps C3, A4, S0.3 — owner: Shivam — Status: in progress (pipeline built + tested; waiting for A4 data for the real run)
+### C4 Training pipeline — deps C3, A4, S0.3 — owner: Shivam — Status: done (2026-12-08; final StackCube + PickCube models, 50k steps with QK-norm; weights in /staging/s/smittal39/gb/runs, see progress.md C4)
 - `scripts/train_motion.py` (Hydra; AdamW, cosine, EMA, bf16, resumable checkpoints every 2k steps, W&B); CHTC job.
 - Acceptance: StackCube v1 model trained 150k steps; val loss curve; 16 sampled trajectories visualised (matplotlib
   3D TCP/object tracks + one Gaussian-rendered video once B5 exists).
 
-### C5 Metrics + evaluation harness — deps C1 — owner: Shivam — Status: in progress (sanity passed on dev data; penetration after C6, replay after A3)
+### C5 Metrics + evaluation harness — deps C1 — owner: Shivam — Status: done (2026-11-14, PR #10; penetration from C6, replay = A6 re-simulation)
 - `eval/metrics.py` (§10.1), `scripts/eval_motion.py` (test split, both goal modes, S = 32), JSON + markdown table output.
 - Acceptance: metrics on planner references vs themselves (sanity: coverage 1.0) and on the straight-line baseline.
 
 ### C6 Guidance, projection, filters, diversity selection — deps C2, C3, B4 (spheres from Gaussians; use cube/box
-  spheres from geometry until then) — owner: Shivam — Status: in progress (collision, projection, sampler guidance,
-  λ sweep done; filters + diversity selection + `scripts/sample.py` todo; acceptance needs the C4 full-data model)
+  spheres from geometry until then) — owner: Shivam — Status: in progress (parts 1–3 merged, PR #15; filters, selection and `scripts/sample.py`
+  built 2026-12-07 on branch shivam/c4-full-training; on the full models guidance lowers penetration but raises jerk 4-6x, projection passes 60-75% (< 80% target): see progress.md C8)
 - `guidance/collision.py` (k-means spheres per part; energy; max-penetration metric), `guidance/attach.py`
   (energy + hard projection with rejection), filters and farthest-point selection in `scripts/sample.py`.
 - Acceptance: on 50 val pairs, guidance lowers penetration rate vs λ=0 without raising endpoint error; projection
   release error < 1 cm on ≥ 80% of samples; physics replay success reported.
 
-### C7 Baselines — deps C3, C5 — Status: todo
+### C7 Baselines — deps C3, C5 — owner: Shivam — Status: in progress (straight line + forward-only in the C8 table 2026-12-08; AR todo)
 - Straight line; forward-only (end dropout model, no inpainting of end); step-by-step AR model (§8.4, separate config);
   planner oracle (test refs).
 - Acceptance: all four in the §10.1 table.
 
-### C8 Main metrics table + ablations — deps C4–C7 — Status: todo
+### C8 Main metrics table + ablations — deps C4–C7 — owner: Shivam — Status: in progress (first full test-split table 2026-12-08, `results/c8/`; λ sweep and §10.4 ablations todo)
 - §10.1 for StackCube and PickCube; ablations §10.4.
 - Acceptance: tables frozen in `results/` with config hashes.
 
-### C9 Generate data for downstream — deps C6, B5 — Status: todo
+### C9 Generate data for downstream — deps C6, B5 — owner: Shivam — Status: PickCube set done (2026-12-08): 1,192 motions (298 canonical starts × 4, medoid) at /staging/s/smittal39/gb/gen/gen_pick_v2.tar for A7; StackCube set todo
 - New start seeds (policy range), object-only goal from task definition (§10.3), S candidates → filter → k per start;
   also straight-line and planner (oracle) sets for the control arms; physics-replay flags.
 - Acceptance: M = 300 StackCube episodes per arm in Episode format + replay success stats.

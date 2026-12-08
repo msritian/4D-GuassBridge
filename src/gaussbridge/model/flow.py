@@ -28,6 +28,15 @@ The duration
 ------------
 The duration (normalised log seconds) is one more number generated the same way, with its own velocity. It is
 never given. Its loss is weighted by 0.1 (§8.2) so it does not dominate the 5000 motion numbers.
+
+Feature standardisation (optional, MotionDiT(feature_norm=True))
+---------------------------------------------------------------
+The motion format scales joints by their limits, so real arm motions vary by only 0.06-0.14 per joint feature while
+the noise has std 1; a small network error is then a large joint error (progress.md, "Jitter fixes tested"). With
+feature_norm the flow runs on z = (x - mean) / std per (entity slot, feature), statistics of the training data
+stored in the model (feature_stats). flow_loss and sample take and return the usual motion format; only the network
+and the noise live in z. Padded slots and the robot spacer stay 0 in both spaces; given cells are re-imposed in the
+motion format at the end, so endpoints stay exact. Guidance works on the decoded motion as before.
 """
 import torch
 
@@ -35,7 +44,46 @@ ROBOT_PAD_FEATURE = 9   # robot token feature 9 is always 0 (trajectory.episode_
 DUR_LOSS_WEIGHT = 0.1   # CLAUDE.md §8.2
 
 
+STD_FLOOR = 0.05        # feature_stats: features that hardly vary (a cube that only yaws) are not blown up
+
+
 # ---------------------------------------------------------------------------------------------------- shared
+def feature_stats(x0, ent_mask, floor=STD_FLOOR):
+    """Per-(entity slot, feature) mean and std [E, F] of motions x0 [M, N, E, F] over episodes and steps, for
+    MotionDiT.set_feature_stats. std is floored at `floor` (endpoint noise of 2 degrees would otherwise become huge
+    in a rotation feature that is constant in the data). Padded slots and the robot spacer get mean 0, std 1, so they
+    stay exactly 0."""
+    E, F = x0.shape[-2:]
+    flat = x0.reshape(-1, E, F).double()
+    mean, std = flat.mean(0), flat.std(0).clamp_min(floor)
+    off = ~ent_mask.bool()
+    mean[off], std[off] = 0.0, 1.0
+    mean[0, ROBOT_PAD_FEATURE], std[0, ROBOT_PAD_FEATURE] = 0.0, 1.0
+    return mean.float(), std.float()
+
+
+def norm_stats(model):
+    """(mean, std) [E, F] if the model standardises features, else None."""
+    mean = getattr(model, "feat_mean", None)
+    return None if mean is None else (mean, model.feat_std)
+
+
+def to_model_space(x, ent_mask, stats):
+    """Motion format -> the network's standardised space (identity when stats is None). Padded slots stay 0."""
+    if stats is None:
+        return x
+    mean, std = stats
+    return (x - mean) / std * ent_mask[:, None, :, None]
+
+
+def to_data_space(z, ent_mask, stats):
+    """Inverse of to_model_space."""
+    if stats is None:
+        return z
+    mean, std = stats
+    return (z * std + mean) * ent_mask[:, None, :, None]
+
+
 def sample_tau(batch, generator=None, device="cpu", p_uniform=0.0):
     """Noise levels for training: logit-normal, tau = sigmoid(N(0, 1)) (Esser et al. 2024, SD3), which puts most
     samples at medium noise, where predicting the velocity is hardest. With p_uniform > 0, that fraction of the batch
@@ -98,7 +146,13 @@ def flow_loss(model, batch, generator=None, p_uniform=0.0, w_vel=0.0, w_acc=0.0)
 
     Returns (loss, stats): loss = mean squared velocity error over the learned cells + 0.1 * duration error
     + w_vel * velocity and w_acc * acceleration error of the predicted clean motion (smoothness_loss; 0 = off).
-    p_uniform: see sample_tau. stats (floats, for logging) splits the motion error into robot and objects."""
+    p_uniform: see sample_tau. stats (floats, for logging) splits the motion error into robot and objects.
+    With a feature-standardising model, everything (target, errors) is in its standardised space."""
+    st = norm_stats(model)
+    if st is not None:
+        ent, known = batch["ent_mask"], batch["known"][..., None]
+        batch = {**batch, "x0": to_model_space(batch["x0"], ent, st),
+                 "x_known": torch.where(known, to_model_space(batch["x_known"], ent, st), 0.0)}
     x0, dur0 = batch["x0"], batch["log_dur"].to(batch["x0"].dtype)
     B = x0.shape[0]
     tau = sample_tau(B, generator, x0.device, p_uniform)
@@ -145,6 +199,10 @@ def sample(model, x_known, known, ent_mask, shapes, steps=40, generator=None, gu
     jumps from last_tau straight to 0. An Euler step to tau = 0 lands on the network's clean guess x - tau * v, so
     this skips the lowest noise levels, where a network trained with logit-normal tau is weakest."""
     B, device = x_known.shape[0], x_known.device
+    st = norm_stats(model)
+    x_known_data = x_known
+    if st is not None:  # run the flow in the network's standardised space (module docstring)
+        x_known = torch.where(known[..., None], to_model_space(x_known, ent_mask, st), 0.0)
     x = impose(torch.randn(x_known.shape, generator=generator, device=device), x_known, known, ent_mask)
     dur = torch.randn(B, generator=generator, device=device)
     if last_tau is None:
@@ -162,10 +220,13 @@ def sample(model, x_known, known, ent_mask, shapes, steps=40, generator=None, gu
         v, v_dur = model(x, dur, tau.expand(B), **cond)
         x_next = x + dtau * v.to(x.dtype)
         if guided and tau < guide_tau:
-            delta, energy = guide.guidance_step(x - tau * v.to(x.dtype), guidance, guide_scale, free)
-            x_next = x_next - delta
+            x0_hat = to_data_space(x - tau * v.to(x.dtype), ent_mask, st)
+            delta, energy = guide.guidance_step(x0_hat, guidance, guide_scale, free)
+            x_next = x_next - (delta if st is None else delta / st[1])
             if trace is not None:
                 trace.append({"step": i, "tau": tau.item(), "energy": energy})
         x = impose(x_next, x_known, known, ent_mask)
         dur = dur + dtau * v_dur.to(dur.dtype)
+    if st is not None:
+        x = impose(to_data_space(x, ent_mask, st), x_known_data, known, ent_mask)
     return x, dur

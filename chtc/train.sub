@@ -5,8 +5,9 @@
 # backfill GPUs) and brings the directory back, and training continues from the newest checkpoint. Exit 0 = done:
 # <run>.tar.gz (log, checkpoints, final_ema.pt) comes back to this folder.
 #
-# Build the bundle on the laptop:  bash chtc/pack.sh <episodes train dir> <episodes val dir> <out dir>
-# Then on the submit node:         cd ~/gaussbridge/train && mkdir -p logs && condor_submit train.sub
+# Data: the A4 episodes come straight from the GitHub release data-a4-v1 (public; HTCondor fetches the https URLs).
+# Code: gb_code.tar.gz (chtc/pack.sh builds it, with the Panda URDFs) next to this file.
+# On the submit node:  cd ~/gaussbridge/train && mkdir -p logs && condor_submit train.sub
 #
 # Edit the queue line at the bottom for the run: config file, run name, extra arguments (overrides).
 
@@ -14,7 +15,8 @@ universe                = container
 container_image         = docker://pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
 executable              = train.sh
 arguments               = $(config) $(run) --max-minutes $(minutes) $(extra)
-transfer_input_files    = gb_code.tar.gz, episodes_train.tar, episodes_val.tar
+release                 = https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1
+transfer_input_files    = gb_code.tar.gz, $(release)/$(task)_episodes_train.tar, $(release)/$(task)_episodes_val.tar
 should_transfer_files   = YES
 when_to_transfer_output = ON_EXIT
 checkpoint_exit_code    = 85
@@ -25,7 +27,8 @@ request_gpus            = 1
 +WantGPULab             = true
 +GPUJobLength           = "short"
 +is_resumable           = true
-gpus_minimum_memory     = 24G
+# bf16 batch 256 peaks at 26.8 GB (CHTC 8547380)
+gpus_minimum_memory     = 40G
 # torch 2.5.1 has no Blackwell (capability 12.x) kernels (job 8539255): A100, A30, A40, L40(S), H100, H200 only
 gpus_minimum_capability = 8.0
 gpus_maximum_capability = 9.0
@@ -37,7 +40,12 @@ log    = logs/$(run)_$(Cluster).log
 output = logs/$(run)_$(Cluster).out
 error  = logs/$(run)_$(Cluster).err
 
-# config, run name, minutes per segment before checkpoint + restart, extra overrides
-queue config, run, minutes, extra from (
-  configs/train/stackcube_v1.yaml, trial_stackcube_dev, 12, --set optim.steps=3000 optim.warmup=200 log.val_loss_every=500 log.val_sample_every=1000 log.ckpt_every=500 log.val_max_cases=3
+# config, run name, task (release file prefix), minutes per segment before checkpoint + restart, extra overrides
+# 30-minute segments: backfill GPUs evict jobs (code 1011, 2026-12-08) and only a finished segment saves progress
+# History: trial_stackcube_dev (8549894, dev data, 3k steps) used episodes tars from pack.sh.
+# 2026-12-07: PickCube full data (downstream task since A5), jitter fixes A (uniform tau) + E (feature standardisation)
+# vs A only (safety run, and the E ablation).
+queue config, run, task, minutes, extra from (
+  configs/train/pickcube_v1.yaml, pick_v1_norm, PickCube-v1, 30,
+  configs/train/pickcube_v1.yaml, pick_v1_nonorm, PickCube-v1, 30, --set model.feature_norm=false
 )
