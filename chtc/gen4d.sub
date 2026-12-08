@@ -2,9 +2,10 @@
 #   <task> <episode> <asset|scene> <motion run name|none> <checkpoint file> [scripts/sample.py args]
 # On the submit node (needs recon_runs/<task>_prune_reset.tar from chtc/recon.sub):
 #   mkdir -p motion_runs gen4d_runs logs && tar -czf motion_runs/none.tar.gz -T /dev/null
-#   cp <Shivam's run>.tar.gz motion_runs/           # when a motion model exists (chtc/train.sub output)
+#   for r in pick_v2 stack_v2; do        # C4 final models: ship only final_ema.pt, not the 2.8 GB run tar
+#     tar -xzf /staging/s/smittal39/gb/runs/$r.tar.gz $r/final_ema.pt && tar -czf motion_runs/$r.tar.gz $r && rm -r $r
+#   done
 #   git archive -o chtc/code.tar HEAD && condor_submit chtc/gen4d.sub
-# With a motion run, HEAD must include scripts/sample.py and the model code of that run (shivam/c4-full-training).
 # ~25-40 min per job in scene mode (one 30k-iteration reconstruction), ~5-10 min in asset mode.
 universe                = container
 container_image         = docker://bejuzb0/gaussbridge:0.3

@@ -28,7 +28,7 @@ Status: todo · in progress · done · blocked
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
 | B7 Scene-mode reconstruction | Amogh | in progress (2026-12-08): code + laptop smoke done, 40 CHTC jobs to submit (`amogh/b7-scene-mode`) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below |
-| B6 Labels: flow + tracks; 4D generation chain | Amogh | in progress (2026-12-08): code + laptop checks done, CHTC `gen4d` jobs to submit (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
+| B6 Labels: flow + tracks; 4D generation chain | Amogh | in progress (2026-12-08): code + laptop checks done, CHTC `gen4d` jobs with the C4 v2 models to submit (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
 | B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
@@ -1152,9 +1152,10 @@ blobs), posed by FK / object poses, projected; visible = in front, inside the im
   output → render_4d works; samples start exactly at the episode's start (µm) and the objects end exactly at its end.
   Rendering ~30–40 ms per 128² frame on the RTX 4060 laptop; a 4D bundle is ~10–25 MB per motion (policy cameras).
 
-**CHTC:** `chtc/gen4d.sub` × `chtc/gen4d.txt` (now: 3 PickCube + 3 StackCube episodes, scene mode, no motion run:
-world + reference 4D + labels). With a motion run add lines `<task> <episode> scene <run> <ckpt file> [sample.py
-args]`, copy the run tar to `motion_runs/`, and archive a commit that includes Shivam's sampler and model code.
+**CHTC:** `chtc/gen4d.sub` × `chtc/gen4d.txt` (2026-12-08: Shivam's final C4 models, `pick_v2` / `stack_v2`
+`final_ema.pt`, on 3 PickCube + 3 StackCube test episodes, scene mode, object goal, S = 32, keep 8 farthest, λ = 0
+as in C8/C9). The branch merges `shivam/c4-full-training`, so `git archive HEAD` carries the sampler and model code.
+Only `final_ema.pt` is shipped (`motion_runs/<run>.tar.gz`, see the submit file header), not the 2.8 GB run tar.
 Outputs `gen4d_runs/<task>_<episode>_<mode>_<run>.tar`.
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
