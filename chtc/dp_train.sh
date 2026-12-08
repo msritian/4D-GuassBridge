@@ -7,7 +7,7 @@
 #   CTRL=pd_joint_pos (default) | pd_ee_delta_pos (converted by replay; ManiSkill's own StackCube rgb setting);
 #   TASK=StackCube-v1 (default) | PickCube-v1 (canon: <TASK>_raw_policy_canon.tar); SFX: name suffix (e.g. _pick);
 #   MAXSTEPS=400 (default): eval episode length (ManiSkill: ~2x the mean demo length);
-#   GEN, GEN_M, GEN_GLOB, RENDER, ASSETS: add exported demos (A6, step 1b below).
+#   GEN, GEN_M, GEN_GLOB, RENDER, ASSETS, KEEP_FAILED: add exported demos (A6, step 1b below).
 # Output: dp_<DEMOS>_<CTRL>_R<N>_s<seed>.tar = runs/<exp> (tensorboard, checkpoints) + GPU memory samples; logs in .out.
 set -euo pipefail
 n=$1 seed=$2 iters=$3
@@ -44,7 +44,7 @@ demo_path=demos/real.rgb.$ctrl.physx_cpu.h5 num=$n
 
 # 1b. A6 (R-N + M added demos): GEN = tar of Episode npz files (first GEN_M files matching GEN_GLOB, sorted), exported
 #     by scripts/export_dp.py (needs chtc/code.tar) with RENDER=sim (ManiSkill images) | gs (our Gaussians, ASSETS =
-#     tar holding scene.splats.pt, background.pt, scene.json). Or (gap ablation) EXTRA = tar of raw planner shards,
+#     tar holding scene.splats.pt, background.pt, scene.json); KEEP_FAILED=1 keeps motions that fail re-simulation. Or (gap ablation) EXTRA = tar of raw planner shards,
 #     converted by ManiSkill like the real demos, then SWAP = comma list of fields our exporter computes instead
 #     (scripts/swap_dp.py: labels+qvel+grasp, any subset; none = ManiSkill's conversion as is). Merged after the first N real
 #     demos: DP takes N + M.
@@ -56,7 +56,7 @@ if [ -n "${GEN:-}${EXTRA:-}" ]; then
         [ "${RENDER:-sim}" = gs ] && tar -xf "$ASSETS" -C assets
         python code/scripts/export_dp.py --count "$GEN_M" --render "${RENDER:-sim}" \
             --episodes "$(dirname "$(find gen -name '*.npz' | head -1)")" --glob "${GEN_GLOB:-*.npz}" \
-            --assets assets --template "${demo_path%.h5}.json" --out demos/gen.h5
+            --assets assets --template "${demo_path%.h5}.json" --out demos/gen.h5 ${KEEP_FAILED:+--keep-failed}
     else
         tar -xf "$EXTRA" -C extra
         python -c "import glob; from mani_skill.trajectory.merge_trajectory import merge_trajectories as m; \
