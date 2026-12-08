@@ -32,9 +32,11 @@ Status: todo · in progress · done · blocked
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
 | C3 Dataset + model | Shivam | done (2026-11-14, PR #10) | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; bf16 batch 256 = 26.8 GB; see C3 below |
 | C5 Metrics + harness | Shivam | done (2026-11-14, PR #10); replay metric = A6's re-simulation | `src/gaussbridge/eval/{metrics,baselines}.py`, `scripts/eval_motion.py`, `tests/test_eval_metrics.py`, `results/c5/` | refs vs themselves: coverage 1, precision 1, minADE 0; penetration from C6; see C5 below |
-| C4 Training pipeline | Shivam | in progress (2026-12-07): pipeline merged (PR #10); full-data PickCube runs on CHTC (cluster 9320263, branch `shivam/c4-full-training`) | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/{stackcube,pickcube}_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | exact resume verified; jitter fixes A (uniform τ 0.3) + E (feature standardisation) vs A only; see C4 below |
+| C4 Training pipeline | Shivam | done (2026-12-08): final StackCube + PickCube models (QK-norm, lr 1e-4, 50k steps; branch `shivam/c4-full-training`) | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/{stackcube,pickcube}_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | val (50k, object goal): StackCube minADE 1.62 cm / cov 0.99 / jerk 119; PickCube 1.76 / 0.97 / 177 (no fix E: jerk 2382); weights in `/staging/s/smittal39/gb/runs/`; see C4 below |
 | C6 Guidance, projection, filters | Shivam | parts 1–3 done (PR #15); part 4 code done (2026-12-07, branch `shivam/c4-full-training`): filters, selection, `scripts/sample.py`; acceptance needs the full-data model | `src/gaussbridge/guidance/{collision,attach,guide,select}.py`, `scripts/{sweep_guidance,sample}.py`, `chtc/sample.{sub,sh}` | λ = 1: penetration −35% vs λ = 0, diversity unchanged; selection = medoid for DP data (A6), farthest-point for metrics |
-| C7–C9 | Shivam | todo | — | |
+| C7 Baselines | Shivam | partial (2026-12-08): straight line + forward-only in the C8 table; AR baseline todo | `eval/baselines.py`, `scripts/eval_motion.py` | see C8 below |
+| C8 Metrics table | Shivam | first full table (2026-12-08), λ sweep + ablations todo | `chtc/eval_motion.{sub,sh}`, `results/c8/` | test split: model minADE 1.49 (Stack) / 1.68 cm (Pick), cov@3cm 0.99 / 0.96 vs straight 7.1 / 8.2 cm, 0; see C8 below |
+| C9 Generated data for downstream | Shivam | PickCube set done (2026-12-08) | `scripts/sample.py`, `chtc/sample.{sub,sh}`, `/staging/s/smittal39/gb/gen/gen_pick_v2.tar` | 298 canonical starts × 4 = 1,192 motions, acceptance 60%, every start kept 4; see C9 below |
 
 ## A1 — randomised planner demos
 
@@ -230,6 +232,68 @@ loss doubles and never recovers. Only the last two checkpoints were kept, so the
 Fix (runs of 2026-12-08): **QK-norm** (LayerNorm of attention queries and keys per head, `model.qk_norm`), lr 1e-4,
 50k steps, and every 10k-th checkpoint kept (`log.keep_every`) to choose the best by val samples.
 Fix E looked right while it lasted: at 10k the A+E PickCube run had 5× lower jerk and better coverage than A only.
+
+### Full-data training v2 (2026-12-08, CHTC 9321445 / 9322799): stable, final models
+Recipe = v1 + QK-norm, lr 1e-4, 50k steps, keep every 10k-th checkpoint, 30-minute checkpoint segments
+(`chtc/train.sub`; a backfill eviction with 120-minute segments lost 11k steps twice). No divergence in any run;
+gradient norms stay < 1. ~3 h per run on one GPU. Val samples (object goal, EMA, 20 val starts × 16 samples):
+
+| run | 10k | 20k | 30k | 40k | 50k (final) |
+|---|---|---|---|---|---|
+| StackCube A+E `stack_v2`: minADE cm / cov@3cm / jerk | 1.75 / 0.99 / 280 | 1.69 / 0.98 / 161 | 1.65 / 0.98 / 141 | 1.63 / 0.99 / 125 | **1.62 / 0.99 / 119** |
+| PickCube A+E `pick_v2` | 1.91 / 0.94 / 454 | 1.81 / 0.97 / 240 | 1.77 / 0.97 / 179 | 1.76 / 0.97 / 176 | **1.76 / 0.97 / 177** |
+| PickCube A only `pick_v2_nonorm` (fix-E ablation) | — | — | 2.03 / 0.96 / 2648 | 1.94 / 0.96 / 2481 | 1.94 / 0.97 / 2382 |
+
+The final (50k) EMA model is the best or tied in every run, so `final_ema.pt` is used everywhere.
+**Fix E is worth 13× in jerk** (177 vs 2382 at 50k) with better minADE/precision.
+Weights: `/staging/s/smittal39/gb/runs/{stack_v2,pick_v2,pick_v2_nonorm}.tar.gz` on the CHTC submit node (2.8 GB each:
+`final_ema.pt`, `ckpt/ckpt_00{1..5}0000.pt`, `config.yaml`, `log.jsonl`); readable by asdixit3 and akumar323 (ACL).
+
+## C8 — test-split motion metrics (2026-12-08, first full table)
+`chtc/eval_motion.sub`, test split of `data-a4-v1` (100 starts × 16 refs), S = 32 samples per case, guided/filtered
+use λ = 1. Full tables (both goal modes, all columns): `results/c8/{stack_v2,pick_v2,pick_v2_nonorm}_test.md`.
+Object goal (robot end unknown, the downstream setting); end object error is 0 for every inpainted method:
+
+| task | method | end TCP (cm) | minADE (cm) | cov@3cm | prec@3cm | cov@1cm | APD (cm) | jerk | pen>5mm | accept |
+|---|---|---|---|---|---|---|---|---|---|---|
+| StackCube | refs | 0.56 | 0.00 | 1.00 | 1.00 | 1.00 | 2.71 | 3.7 | 0.00 | — |
+| StackCube | straight | 18.34 | 7.09 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0.93 | — |
+| StackCube | **model** | 0.80 | **1.49** | **0.99** | 0.98 | 0.09 | 2.88 | 104 | 0.02 | 1.00 |
+| StackCube | guided (λ=1) | 0.80 | 1.49 | 0.99 | 0.98 | 0.09 | 2.88 | 415 | 0.01 | 1.00 |
+| StackCube | filtered | 0.69 | 1.39 | 0.98 | 0.98 | 0.21 | 2.50 | 729 | 0.00 | 0.68 |
+| StackCube | forward-only | 0.97 | 1.53 | 0.99 | 0.98 | 0.07 | 2.95 | 106 | 0.02 | 1.00 |
+| PickCube | refs | 0.39 | 0.00 | 1.00 | 1.00 | 1.00 | 3.51 | 3.3 | 0.00 | — |
+| PickCube | straight | 12.23 | 8.17 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0.17 | — |
+| PickCube | **model** | 0.99 | **1.68** | **0.96** | 0.96 | 0.09 | 3.50 | 163 | 0.00 | 1.00 |
+| PickCube | guided (λ=1) | 0.92 | 1.68 | 0.96 | 0.96 | 0.09 | 3.50 | 1060 | 0.00 | 1.00 |
+| PickCube | filtered | 0.70 | 1.66 | 0.95 | 0.97 | 0.14 | 3.22 | 2210 | 0.00 | 0.64 |
+| PickCube | forward-only | 15.41 | 2.58 | 0.78 | 0.45 | 0.00 | 4.83 | 155 | 0.00 | 1.00 |
+| PickCube | model, no fix E | 2.71 | 1.84 | 0.95 | 0.94 | 0.01 | 3.67 | 2460 | 0.23 | 1.00 |
+
+Readings:
+* The model beats the straight line everywhere (minADE 1.5–1.7 vs 7–8 cm, coverage 0.96–0.99 vs 0) and lands on
+  the object end exactly; forward-only misses the end (StackCube object end 0.63 cm; PickCube it drifts 15 cm at the
+  TCP and its precision drops to 0.45, i.e. the goal matters most on PickCube where the goal site is random).
+* **Collision guidance at λ = 1 is not worth it:** penetration > 5 mm is already ≤ 2% without it, and it raises jerk
+  4–6×. The filtered row inherits that (it filters guided samples), plus the projection's snap of the object to the
+  TCP. Generation for C9 uses λ = 0. A λ sweep for the table is still open.
+* Coverage@1cm stays low (≤ 0.2): samples are near references but not on them at 1 cm; @3cm is the headline (§10.1).
+
+**Filter bug fixed (commit d12b9ab):** the joint-limit filter rejected ~94% of samples because the finger, fully
+open (+1) for most of a motion, overshoots by ≤ 0.03 (0.6 mm). It is now clamped into [−1, 1]; arm joints are still
+checked strictly. StackCube test (30 starts × 32): acceptance 4% → 74% (λ = 0), every start keeps samples;
+the remaining rejections are the grasp projection (75% pass). λ = 0.25 adds 1 point of acceptance at 2× the time.
+
+## C9 — generated PickCube data for A7 (2026-12-08, CHTC 9323541)
+`chtc/sample.sub` with `pick_v2/final_ema.pt` on `PickCube-v1_episodes_policy_canon_new.tar` (release data-a6-v1,
+canonical policy seeds 31000–31299, 298 files): object goal, S = 32 samples per start, λ = 0, filters on (grasp
+projection, penetration ≤ 5 mm, joint limits; jerk filter off), **medoid** selection (A6: one consistent strategy per
+start helps DP most), keep 4 → `gen_pick_v2/<seed>_<rank>.npz` (rank 00 = most typical) + `report.json`.
+* 298 starts, 9,536 samples, 315 s on one GPU; acceptance 59.7% (projection 59.8%, penetration 99.8%, joint limits
+  99.7%); no start without picks → 1,192 Episodes.
+* Location: `/staging/s/smittal39/gb/gen/gen_pick_v2.tar` (10.9 MB, readable by asdixit3 and akumar323). For R-N +
+  G-M with M = 300 take rank 00 of every start (`*_00.npz`, 298 motions); ranks 01–03 give more.
+* Not yet: physics-replay success (A6's re-simulation filter reports it when exporting).
 
 ## C5 — metrics + evaluation harness (Shivam)
 
