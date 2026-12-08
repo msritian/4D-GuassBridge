@@ -20,8 +20,8 @@ Status: todo · in progress · done · blocked
 | A3 Physics replay [A2] | Aditya | done (2026-11-13) | `src/gaussbridge/sim/replay.py`, `scripts/replay_episodes.py` | 40/40 succeed after round trip, end error ≤ 5.6 mm (bound 1 cm); see A3 below |
 | A4 Full datasets | Aditya | done (2026-11-21) | release `data-a4-v1`, `data_stats/*.json`, `scripts/dataset_stats.py` | 24,096 episodes, all splits within 1% of plan, replay 20/20 per task; see A4 below |
 | A5 DP baseline [S0.3] | Aditya | done (2026-12-05) | `chtc/dp_train.{sh,sub,txt}`, image `bejuzb0/gaussbridge:0.3` | PickCube, `pd_ee_delta_pos`, canonical demos: R-N = 2/5/40/80% at N = 10/25/50/100; see A5 below |
-| A6 DP exporter | Aditya | done (2026-12-07; gs arm waits for B4 assets) | `export/maniskill_h5.py`, `scripts/export_dp.py`, `tests/test_export.py`, `chtc/dp_mix.{sub,txt}` | re-simulated ee-delta export: R-10/R-25 + 100 exported canonical demos = 81/83% (≈ R-100 80%); + 100 varied = 31/44%; see A6 below |
-| A7 | Aditya | todo | — | |
+| A6 DP exporter | Aditya | done (2026-12-07; gs arm run in A7) | `export/maniskill_h5.py`, `scripts/export_dp.py`, `tests/test_export.py`, `chtc/dp_mix.{sub,txt}` | re-simulated ee-delta export: R-10/R-25 + 100 exported canonical demos = 81/83% (≈ R-100 80%); + 100 varied = 31/44%; see A6 below |
+| A7 Downstream [A5, A6, C9] | Aditya | in progress (2026-12-08): control arms done, generated arms wait for C9 | `chtc/dp_a7.txt`, `chtc/dp_gs.txt`, `chtc/dp_mix.sub` (`list=`, `render=`, `assets=`) | Gaussian images: R-10/R-25 + P-100 = 73/79% (vs 81/83% ManiSkill images); + P-300 = 98/96%; see A7 below |
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
@@ -419,6 +419,40 @@ for a GPU.
 * **Lavapipe cost:** ≈ 0.11 s per StackCube step (2 cameras, 128²) vs ≈ 3.5 ms with NVIDIA Vulkan. For A5 the
   Diffusion Policy training loop needs no rendering, but its periodic evaluation (100 episodes × ≤ 400 steps) would
   take ≈ 1 h each with lavapipe: evaluate less often during training, full evaluation at the end (or on CPU jobs).
+
+## A7 — downstream control arms (in progress, 2026-12-08)
+
+The arms of §10.3 that don't need generated motions (C9), run with the A6 setup: PickCube, `pd_ee_delta_pos`,
+30k iterations, 100-episode evaluations every 5k, peak `success_once`, mean ± std over seeds 1–3. Added demos are
+canonical planner demos from new start seeds, exported and re-simulated by `scripts/export_dp.py`.
+Jobs: `chtc/dp_mix.sub list=chtc/dp_a7.txt` (cluster 9306246) and
+`chtc/dp_mix.sub list=chtc/dp_gs.txt render=gs assets=dp_inputs/PickCube-v1_assets_gs.tar` (cluster 9319759,
+Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/runs/`.
+
+| Arm | s1 | s2 | s3 | mean ± std |
+|---|---|---|---|---|
+| R-10 (A5) | 1% | 3% | 1% | 1.7 ± 1.2% |
+| R-10 + P-100, ManiSkill images (A6) | 88% | 91% | 65% | 81.3 ± 14.2% |
+| R-10 + P-100, **Gaussian images** | 75% | 70% | 74% | **73.0 ± 2.6%** |
+| R-10 + P-300, ManiSkill images | 98% | 97% | 99% | **98.0 ± 1.0%** |
+| R-25 (A5) | 5% | 5% | 4% | 4.7 ± 0.6% |
+| R-25 + P-100, ManiSkill images (A6) | 88% | 90% | 71% | 83.0 ± 10.4% |
+| R-25 + P-100, **Gaussian images** | 75% | 81% | 81% | **79.0 ± 3.5%** |
+| R-25 + P-300, ManiSkill images | 96% | 96% | 97% | **96.3 ± 0.6%** |
+| R-50 (A5) | 45% | 54% | 22% | 40.3 ± 16.5% |
+| R-50 + P-100, ManiSkill images | 93% | 95% | 92% | **93.3 ± 1.5%** |
+| R-50 + V-100 (varied), ManiSkill images | 53% | 63% | 42% | **52.7 ± 10.5%** |
+| R-100 (A5, reference) | 81% | 84% | 74% | 79.7 ± 5.1% |
+
+* **Gaussian images cost ~4–8 points, within seed noise.** Same motions and simulator states, only the rgb differs
+  (B5 renderer): 73.0 vs 81.3% at N = 10, 79.0 vs 83.0% at N = 25. The Gaussian-image runs vary less across seeds.
+  So the appearance gap is small; A7's sim-rendered control arm is optional, not needed to explain results.
+* **More oracle demos keep helping:** 300 added demos reach 96–98%, above R-100 (80%). This is the ceiling a
+  generated-motion arm (R-N + G-M) can approach.
+* **Varied motions still help less at N = 50** (+12 points vs +53 for canonical), as in A6 at N = 10/25.
+* Rendering inside the DP job worked on CHTC (`1/100 31000_00.npz: 82 -> 82 steps`, no errors); jobs took ~63 min.
+* Not done: arms with generated motions (G-M, filtered, sim-rendered), straight-line (needs an exporter option to
+  keep motions whose re-simulation fails) — wait for C9.
 
 ## A6 — DP exporter for generated demos (done, 2026-12-07)
 
