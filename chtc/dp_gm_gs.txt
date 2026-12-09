@@ -1,0 +1,6 @@
+10 1 100 dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar *_00.npz G100gs
+10 2 100 dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar *_00.npz G100gs
+10 3 100 dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar *_00.npz G100gs
+25 1 100 dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar *_00.npz G100gs
+25 2 100 dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar *_00.npz G100gs
+25 3 100 dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar *_00.npz G100gs
