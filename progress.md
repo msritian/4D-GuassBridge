@@ -562,7 +562,7 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   therefore the "filtered" arm too. ManiSkill images: `list=chtc/dp_gm_sim.txt` (cluster 9323631, tag G100sim);
   Gaussian images: `list=chtc/dp_gm_gs.txt render=gs assets=…` (cluster 9323632, tag G100gs).
 
-### A7 — first results with the motion model (2026-12-08, one seed so far)
+### A7 — results with the motion model (2026-12-08; all 3 seeds 2026-12-09)
 
 **What was tested.** Does adding motions made by our learned motion model (Shivam's `pick_v2`) help a robot policy
 learn PickCube, compared with adding the same number of motions from the ManiSkill motion planner? Everything except
@@ -611,7 +611,23 @@ backfill GPUs: 3 finished together and the last 6 now run at once (~02:30). New 
   → seeds 1–3 = 36 / 54 / 39% = **43.0 ± 9.6%** (consistent planner demos, same images: 73.0 ± 2.6%).
 * 10 real demos, simulator images: seed 2 **84%** (2, 11, 80, 84, 84, 83, 71), seed 3 **81%** (0, 4, 71, 71, 81, 60, 76)
   → seeds 1–3 = 81 / 84 / 81% = **82.0 ± 1.7%** (consistent planner demos, same images: 81.3 ± 14.2%).
-* 25 real demos, simulator images: seed 2 **90%** (0, 9, 78, 90, 87, 88, 90); seed 1 was 83%.
+* 25 real demos, simulator images: seed 2 **90%** (0, 9, 78, 90, 87, 88, 90), seed 3 **73%** (0, 1, 38, 69, 73, 70, 66)
+  → seeds 1–3 = 83 / 90 / 73% = **82.0 ± 8.5%** (consistent planner demos, same images: 83.0 ± 10.4%).
+
+**All 3 seeds (2026-12-09 01:50), 100 added motions, mean ± std:**
+
+| Added motions | Images | 10 real demos | 25 real demos |
+|---|---|---|---|
+| nothing | simulator | 1.7 ± 1.2% | 4.7 ± 0.6% |
+| varied planner demos (the model's training data) | simulator | 31.0 ± 5.6% | 43.7 ± 13.6% |
+| **motion model** | simulator | **82.0 ± 1.7%** | **82.0 ± 8.5%** |
+| consistent planner demos | simulator | 81.3 ± 14.2% | 83.0 ± 10.4% |
+| **motion model** | Gaussian | **43.0 ± 9.6%** | **61.0 ± 11.8%** |
+| consistent planner demos | Gaussian | 73.0 ± 2.6% | 79.0 ± 3.5% |
+
+Reading: with simulator images the generated motions are as good as the planner's demos (and match 100 real demos,
+79.7%); with our Gaussian images they lose 30 / 18 points more than the planner's demos do. That extra loss is the
+open question (cube twisting in the gripper at the model's ~22° grasp angle is the first thing to check).
 * Re-simulation kept 100 of 101 generated motions in every run (start 31096 fails).
 Full tables: `results/dp_runs.md`.
 
