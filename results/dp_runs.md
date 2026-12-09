@@ -113,7 +113,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | + 100 planner demos, consistent | simulator | 88% | 91% | 65% | 81.3 ± 14.2% |
 | + 100 planner demos, consistent | **Gaussian** | 75% | 70% | 74% | 73.0 ± 2.6% |
 | + 300 planner demos, consistent | simulator | 98% | 97% | 99% | **98.0 ± 1.0%** |
-| + 100 motion-model motions | **Gaussian** | running | queued | queued | — |
+| + 100 motion-model motions | **Gaussian** | 36% | running | queued | — |
 | + 100 motion-model motions | simulator | queued | queued | queued | — |
 
 ### 25 real demos
