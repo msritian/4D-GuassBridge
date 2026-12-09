@@ -175,4 +175,5 @@ Nothing (2026-12-09 02:31): every run in the tables above has all 3 seeds.
 * Run outputs (training logs, checkpoints): GitHub releases `data-a6-v1` and `data-a7-v1`, and `data/a5`–`data/a7`
   on Aditya's laptop. The motion-model runs are not in a release yet
   (`data/a7/runs/dp_canon_pick_G100{gs,sim}_*.tar`).
-* Figure (planner arms only so far): `results/a7/success_vs_n.png`.
+* Figures (`scripts/plot_a7.py`): `results/a7/success_vs_n.png` (planner arms vs number of real demos) and
+  `results/a7/motion_model.png` (motion model vs planner, simulator vs Gaussian images, 10 and 25 real demos).
