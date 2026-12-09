@@ -27,7 +27,7 @@ Status: todo · in progress · done · blocked
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
-| B7 Scene-mode reconstruction | Amogh | in progress (2026-12-08): code + laptop smoke done, 40 CHTC jobs to submit (`amogh/b7-scene-mode`) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below |
+| B7 Scene-mode reconstruction | Amogh | done (2026-12-08): 40 CHTC jobs; 2 snapshots + robot asset = asset-model quality (base 29.2 / 28.2 dB, hand 25.4) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below; `results/b7/` |
 | B6 Labels: flow + tracks; 4D generation chain | Amogh | done (2026-12-08): 6 test episodes on CHTC, start + end -> 8 generated 4D trajectories each (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
 | B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
@@ -1108,6 +1108,43 @@ reconstruction; base_camera all frames: asset 29.4 dB, robot 28.8, full 28.4 (en
 **CHTC:** `chtc/scene_mode.sub` × `chtc/scene_mode.txt` (40 jobs: 20 PickCube + 20 StackCube), 30k iterations
 (`ReconConfig` defaults, as B4), outputs `scene_runs/<task>_<episode>.tar` = json + video
 (ManiSkill | asset | robot | full).
+
+### Results (2026-12-08, CHTC cluster 9322685, commit 0e0a7b8): 40 / 40 jobs, 20 episodes per task
+Mean over episodes, all frames of each episode, vs ManiSkill (± = std over episodes). Per-episode JSON in
+`results/b7/episodes/`, this table in `results/b7/summary.{md,json}`, videos (ManiSkill | asset | robot | full) for
+`20000_00` in `results/b7/`; all 40 videos in `data/chtc/scene_runs/` (not in git).
+
+| task | camera | variant | PSNR all | SSIM | LPIPS | PSNR ends (2 seen states) | PSNR between (unseen) | object-pixel PSNR | train (min) |
+|---|---|---|---|---|---|---|---|---|---|
+| PickCube | base | asset | 29.23 ± 0.45 | 0.934 | 0.039 | 29.79 | 29.22 | 16.2 | — |
+| PickCube | base | robot | 29.18 ± 0.44 | 0.933 | 0.039 | 29.90 | 29.17 | 18.2 | 21 |
+| PickCube | base | full | 29.98 ± 0.32 | 0.937 | 0.035 | 37.47 | 29.87 | 19.1 | 20 |
+| StackCube | base | asset | 28.26 ± 0.41 | 0.918 | 0.046 | 28.56 | 28.26 | 18.6 | — |
+| StackCube | base | robot | 28.23 ± 0.40 | 0.918 | 0.046 | 28.70 | 28.22 | 19.2 | 23 |
+| StackCube | base | full | 28.90 ± 0.40 | 0.921 | 0.043 | 33.26 | 28.86 | 20.4 | 22 |
+| StackCube | hand | asset | 25.06 ± 0.71 | 0.779 | 0.080 | 25.49 | 25.06 | 24.3 | — |
+| StackCube | hand | robot | 25.42 ± 0.58 | 0.800 | 0.070 | 36.61 | 25.30 | 29.0 | 23 |
+| StackCube | hand | full | 25.28 ± 0.52 | 0.798 | 0.069 | 39.14 | 25.12 | 28.4 | 22 |
+
+Readings:
+* **Two snapshots are enough.** With the robot taken from the asset (`robot`, the practical setting and the world used
+  by gen4d), the policy views match the asset model built from 8 random configurations: base 29.18 vs 29.23 dB
+  (Pick), 28.23 vs 28.26 (Stack), hand 25.42 vs 25.06; on frames never captured ("between") the same.
+* **Everything from 2 snapshots (`full`) is even slightly better on base_camera** (+0.6–0.8 dB, also on unseen
+  frames: 29.87 / 28.86) because the scene-specific fit also refits the robot under this episode's view set; it
+  over-fits the captured states (ends 37.5 / 33.3 / 39.1 dB vs 29.9 / 28.9 / 25.1 between). Caveat for using it for
+  generated motions: its robot has only seen 2 arm configurations; motions far from both may expose unseen link
+  surfaces (not measured; gen4d uses `robot`).
+* **Objects are the weakest pixels** (object-pixel PSNR 18–20 dB base vs ~29 for the frame), but the snapshot models
+  beat the asset model there (Pick 18.2–19.1 vs 16.2; Stack hand 28.4–29.0 vs 24.3): the cube appearance comes from
+  this episode's own lighting/pose.
+* **Failure cases:** (1) hidden faces: a cube face never visible in either snapshot (its underside at rest, the
+  sides covered by the gripper at the end) is only constrained by the 32-direction shell; it shows when the cube is
+  carried and turned (object-pixel PSNR above). (2) The hand camera close to the table: the worst frames of every
+  StackCube episode (≈ 22 dB, e.g. `20007_00` step 83–86) are when the hand camera looks at the table from a few cm,
+  where the wood texture is blurred (the close ring sees it from 0.5 m). (3) No floater count here (`recon.py`'s
+  bounds pruning and opacity reset are on, as in B4).
+* Cost: one reconstruction ≈ 20–23 min on a CHTC GPU (30k iterations), captures ≈ 7–10 s.
 
 ## B6 + 4D generation — start + end captures -> many 4D trajectories (2026-12-08, `amogh/b6-4d-generation`)
 

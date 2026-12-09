@@ -532,6 +532,9 @@ Uses:
    **As built (B7, 2026-12-08):** `scripts/scene_mode.py`: captures = the episode's first and last state from every
    capture camera (`sim.capture.episode_configs`); variants `robot` (`reconstruct(cap, fixed=<asset robot links>)`:
    fixed parts rendered but never optimised/densified/reset) and `full`; evaluated over the whole episode vs ManiSkill.
+   **Measured (40 CHTC jobs, 2026-12-08, progress.md B7):** `robot` matches the asset model (base 29.18 / 28.23 dB
+   Pick / Stack, hand 25.42 vs asset 29.23 / 28.26 / 25.06); `full` is +0.6–0.8 dB on base but over-fits the 2 seen
+   states; weakest pixels: objects' hidden faces and the hand camera close to the table.
 3. **Real captures (stretch):** objects-only tabletop, phone walk-around before/after; SAM 2/3 masks; VGGT or COLMAP
    poses (mask moving objects); AprilTag for metric scale and table frame; end poses via ICP on Gaussian centres +
    photometric `refine_poses`.

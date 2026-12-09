@@ -1,0 +1,101 @@
+{
+ "PickCube-v1/base_camera/asset": {
+  "psnr": 29.2279,
+  "psnr_std": 0.45,
+  "ssim": 0.9342,
+  "lpips": 0.039,
+  "psnr_ends": 29.787,
+  "psnr_between": 29.2202,
+  "obj_psnr": 16.237,
+  "train_min": 0.0,
+  "episodes": 20
+ },
+ "PickCube-v1/base_camera/robot": {
+  "psnr": 29.1835,
+  "psnr_std": 0.436,
+  "ssim": 0.9329,
+  "lpips": 0.039,
+  "psnr_ends": 29.9041,
+  "psnr_between": 29.1736,
+  "obj_psnr": 18.2356,
+  "train_min": 20.8879,
+  "episodes": 20
+ },
+ "PickCube-v1/base_camera/full": {
+  "psnr": 29.9752,
+  "psnr_std": 0.3231,
+  "ssim": 0.9369,
+  "lpips": 0.0353,
+  "psnr_ends": 37.4651,
+  "psnr_between": 29.8721,
+  "obj_psnr": 19.1036,
+  "train_min": 20.3031,
+  "episodes": 20
+ },
+ "StackCube-v1/base_camera/asset": {
+  "psnr": 28.2592,
+  "psnr_std": 0.4109,
+  "ssim": 0.9178,
+  "lpips": 0.046,
+  "psnr_ends": 28.5551,
+  "psnr_between": 28.256,
+  "obj_psnr": 18.6163,
+  "train_min": 0.0,
+  "episodes": 20
+ },
+ "StackCube-v1/base_camera/robot": {
+  "psnr": 28.2283,
+  "psnr_std": 0.4003,
+  "ssim": 0.9175,
+  "lpips": 0.0464,
+  "psnr_ends": 28.6999,
+  "psnr_between": 28.2232,
+  "obj_psnr": 19.2487,
+  "train_min": 23.0798,
+  "episodes": 20
+ },
+ "StackCube-v1/base_camera/full": {
+  "psnr": 28.9049,
+  "psnr_std": 0.4037,
+  "ssim": 0.9211,
+  "lpips": 0.0426,
+  "psnr_ends": 33.2603,
+  "psnr_between": 28.8565,
+  "obj_psnr": 20.3512,
+  "train_min": 21.7722,
+  "episodes": 20
+ },
+ "StackCube-v1/hand_camera/asset": {
+  "psnr": 25.0599,
+  "psnr_std": 0.708,
+  "ssim": 0.7793,
+  "lpips": 0.0804,
+  "psnr_ends": 25.4852,
+  "psnr_between": 25.0555,
+  "obj_psnr": 24.2657,
+  "train_min": 0.0,
+  "episodes": 20
+ },
+ "StackCube-v1/hand_camera/robot": {
+  "psnr": 25.4234,
+  "psnr_std": 0.582,
+  "ssim": 0.8002,
+  "lpips": 0.0704,
+  "psnr_ends": 36.6092,
+  "psnr_between": 25.2975,
+  "obj_psnr": 28.9537,
+  "train_min": 23.0798,
+  "episodes": 20
+ },
+ "StackCube-v1/hand_camera/full": {
+  "psnr": 25.2759,
+  "psnr_std": 0.5196,
+  "ssim": 0.7976,
+  "lpips": 0.0689,
+  "psnr_ends": 39.1437,
+  "psnr_between": 25.1208,
+  "obj_psnr": 28.4418,
+  "train_min": 21.7722,
+  "episodes": 20
+ }
+}
