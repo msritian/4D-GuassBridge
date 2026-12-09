@@ -551,9 +551,9 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   never carried; same duration), shipped as `dp_inputs/PickCube-v1_episodes_straight.tar`. They all fail the task
   (local check 0/5), so the exporter keeps them with `--keep-failed` (`KEEP_FAILED=1`, `keep_failed=1` in
   `dp_mix.sub`; the json marks them `success: false`). Expect ≤ R-N: bad motions must not help.
-* **Gaussian images at N = 50 (partly done, cluster 9322616, `chtc/dp_gs50.txt`):** seed 1 = **89%** (vs 93% with
-  ManiSkill images, same seed). Seeds 2–3 are **on hold** (`condor_hold`, 2026-12-08 20:12) so the motion-model runs go
-  first; DP cannot resume, so they restart from scratch when released (`condor_release 9322616`).
+* **Gaussian images at N = 50 (partly done, cluster 9322616, `chtc/dp_gs50.txt`):** seeds 1–3 = 89 / 82 / 86% =
+  **85.7 ± 3.5%** (vs 93.3 ± 1.5% with ManiSkill images). Seeds 2–3 were held 2026-12-08 20:12 so the motion-model
+  runs went first, released 2026-12-09 01:15 (resumable), done 02:31.
 * **Generated-motion arms (running, 2026-12-08):** C9's `gen_pick_v2` (Shivam: model `pick_v2`, object-only goal,
   32 samples per start, no collision guidance `--lam 0`, 4 kept per start by medoid; 1,192 motions over the 298 starts of
   `policy_canon_new`, 60% of samples accepted) copied to `dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar`. Arm = the

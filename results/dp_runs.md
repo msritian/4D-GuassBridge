@@ -136,7 +136,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | nothing | simulator | 45% | 54% | 22% | 40.3 ± 16.5% |
 | + 100 planner demos, varied | simulator | 53% | 63% | 42% | 52.7 ± 10.5% |
 | + 100 planner demos, consistent | simulator | 93% | 95% | 92% | **93.3 ± 1.5%** |
-| + 100 planner demos, consistent | **Gaussian** | 89% | 82% | running | — |
+| + 100 planner demos, consistent | **Gaussian** | 89% | 82% | 86% | 85.7 ± 3.5% |
 
 ### 100 real demos (reference)
 
@@ -152,7 +152,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
    vs 81.3 ± 14.2% for consistent planner demos at 10 real demos, 82.0 ± 8.5% vs 83.0 ± 10.4% at 25. That is up
    from 1.7% / 4.7% with the real demos alone, far above the varied planner data the model learned from (31.0% /
    43.7%), and level with 100 real demos alone (79.7%).
-3. **Our Gaussian images cost a few points with planner demos** (4–8 points at 10/25 real demos, 4 at 50 on seed 1),
+3. **Our Gaussian images cost a few points with planner demos** (4–8 points at 10/25/50 real demos, 3 seeds each),
    **but more with the motion model's motions**: over 3 seeds, 43.0 ± 9.6% at 10 real demos and 61.0 ± 11.8% at 25,
    vs 73.0% and 79.0% for consistent planner demos with the same images. Not yet explained.
 4. **Consistent motions beat varied ones** at every number of real demos: the policy learns one grasp style much
@@ -162,10 +162,9 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 6. **The export method matters:** replaying added motions in the simulator (re-simulation) gained ~30 points over
    using the motions' own states.
 
-## Still running or on hold (CHTC, 2026-12-09 01:10)
+## Still running or on hold
 
-* Motion-model motions: all 12 runs done (2026-12-09 01:50).
-* Consistent planner demos with Gaussian images at 50 real demos, seed 3: running (~02:35).
+Nothing (2026-12-09 02:31): every run in the tables above has all 3 seeds.
 
 ## Where things are
 
