@@ -611,6 +611,7 @@ backfill GPUs: 3 finished together and the last 6 now run at once (~02:30). New 
   → seeds 1–3 = 36 / 54 / 39% = **43.0 ± 9.6%** (consistent planner demos, same images: 73.0 ± 2.6%).
 * 10 real demos, simulator images: seed 2 **84%** (2, 11, 80, 84, 84, 83, 71), seed 3 **81%** (0, 4, 71, 71, 81, 60, 76)
   → seeds 1–3 = 81 / 84 / 81% = **82.0 ± 1.7%** (consistent planner demos, same images: 81.3 ± 14.2%).
+* 25 real demos, simulator images: seed 2 **90%** (0, 9, 78, 90, 87, 88, 90); seed 1 was 83%.
 * Re-simulation kept 100 of 101 generated motions in every run (start 31096 fails).
 Full tables: `results/dp_runs.md`.
 
