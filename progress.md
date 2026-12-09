@@ -28,7 +28,7 @@ Status: todo · in progress · done · blocked
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
 | B7 Scene-mode reconstruction | Amogh | in progress (2026-12-08): code + laptop smoke done, 40 CHTC jobs to submit (`amogh/b7-scene-mode`) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below |
-| B6 Labels: flow + tracks; 4D generation chain | Amogh | in progress (2026-12-08): code + laptop checks done, CHTC `gen4d` jobs with the C4 v2 models to submit (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
+| B6 Labels: flow + tracks; 4D generation chain | Amogh | done (2026-12-08): 6 test episodes on CHTC, start + end -> 8 generated 4D trajectories each (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
 | B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
@@ -1157,6 +1157,36 @@ blobs), posed by FK / object poses, projected; visible = in front, inside the im
 as in C8/C9). The branch merges `shivam/c4-full-training`, so `git archive HEAD` carries the sampler and model code.
 Only `final_ema.pt` is shipped (`motion_runs/<run>.tar.gz`, see the submit file header), not the 2.8 GB run tar.
 Outputs `gen4d_runs/<task>_<episode>_<mode>_<run>.tar`.
+
+### Results (2026-12-08, CHTC cluster 9323596, commit 6208cd7): first generated 4D trajectories
+6 test episodes, world from start + end only (robot from the asset), object goal, 32 samples → filters → 8 kept by
+farthest-point. Small outputs in `results/gen4d/<task>_<ep>_scene_<run>/` (summary, sampler report, labels, scene
+scores, path figure); the full tars (4D bundles, grid videos) are in `data/chtc/gen4d_runs/` (not in git).
+
+| episode | accepted / 32 | APD (cm) | start, object end err | TCP end vs ref (mm) | duration (s), ref | jerk median | world PSNR base / hand (dB) | object tracks on part strict / 1 px (base; hand) | flow vs zero, moving px (base; hand) |
+|---|---|---|---|---|---|---|---|---|---|
+| Pick 20000_00 | 18 | 3.84 | 0 / 0 mm | 4.1–10.7 | 6.4–10.0, 8.9 | 97 | 29.4 / — | 0.89 / 1.00 | 6.5 vs 9.5 (−32%) |
+| Pick 20001_00 | 21 | 4.03 | 0 / 0 mm | 2.9–11.5 | 5.4–8.8, 8.9 | 130 | 29.7 / — | 0.95 / 1.00 | 8.1 vs 14.5 (−44%) |
+| Pick 20002_00 | 21 | 5.15 | 0 / 0 mm | 3.1–12.3 | 5.6–13.3, 7.2 | 194 | 29.2 / — | 0.84 / 1.00 | 8.4 vs 13.3 (−36%) |
+| Stack 20000_00 | 23 | 2.62 | 0 / 0 mm | 3.4–8.0 | 6.7–11.5, 10.4 | 76 | 28.0 / 25.6 | 0.91 / 1.00; 0.98 / 1.00 | −38%; −52% |
+| Stack 20001_00 | 24 | 4.02 | 0 / 0 mm | 3.7–11.7 | 7.5–11.6, 10.9 | 75 | 28.3 / 25.5 | 0.76 / 1.00; 0.96 / 1.00 | −34%; −55% |
+| Stack 20002_00 | 26 | 2.91 | 0 / 0 mm | 2.2–7.6 | 6.4–11.1, 8.2 | 113 | 28.4 / 26.4 | 0.76 / 1.00; 0.98 / 1.00 | −32%; −56% |
+
+Readings:
+* **The objective works end to end:** from two snapshots, every episode yields 8 different 4D trajectories that start
+  exactly at the start state and put the cubes exactly at their end pose, each rendered from the policy cameras and
+  2 novel views with depth, labels, flow and tracks. Visually (grid videos, key frames) every generated motion
+  reaches, grasps, carries and places/stacks the cube; approach arcs and timing differ (path figures).
+* **The world from 2 snapshots is as good as the asset model:** base 29.2–29.7 dB (Pick) / 28.0–28.4 (Stack), hand
+  25.5–26.4, vs asset mode (B5) 29.2 / 28.3 / 25.1.
+* **Diversity:** APD 2.6–5.2 cm among the 8 kept, about the spread of the planner's own references (C8: 2.7 / 3.5 cm).
+  Rejections (19–44%) all come from the grasp projection; none from penetration or joint limits.
+* **Labels (B6 acceptance):** every visible object track point lands on its part within 1 px (strict pixel 76–98%:
+  a cube is ~10 px wide at 128², so edge points fall on the neighbouring pixel); flow beats zero flow by 32–56% on
+  moving pixels. B6 accepted at 1 px.
+* **Caveats:** generated motions are far less smooth than the planner's (jerk median 75–194 vs ~3 for references,
+  C8); grasps are kinematic (the projection carries the cube with the TCP), physics replay not checked here (A6's
+  re-simulation export would). Cost: world ≈ 18–27 min per episode, sampling ≈ 1 s, rendering 13–18 ms per frame.
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 
