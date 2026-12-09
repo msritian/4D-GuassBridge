@@ -114,7 +114,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | + 100 planner demos, consistent | **Gaussian** | 75% | 70% | 74% | 73.0 ± 2.6% |
 | + 300 planner demos, consistent | simulator | 98% | 97% | 99% | **98.0 ± 1.0%** |
 | + 100 motion-model motions | **Gaussian** | 36% | 54% | 39% | 43.0 ± 9.6% |
-| + 100 motion-model motions | simulator | 81% | 84% | running | — |
+| **+ 100 motion-model motions** | simulator | 81% | 84% | 81% | **82.0 ± 1.7%** |
 
 ### 25 real demos
 
@@ -148,9 +148,9 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 
 1. **Good added motions help a lot.** 100 consistent planner demos take 10 real demos from 2% to 81%; 300 reach
    96–98%, above 100 real demos alone (80%).
-2. **The motion model's motions help nearly as much as the planner's** (seed 1, simulator images: 83% vs 88% at 25
-   real demos, 81% vs 88% at 10), far above real demos alone (5% / 1%) and above the varied planner data the model
-   learned from (53% / 37%).
+2. **The motion model's motions help as much as the planner's.** With simulator images and 10 real demos, over 3
+   seeds: 82.0 ± 1.7% vs 81.3 ± 14.2% for consistent planner demos, up from 1.7% with the real demos alone and far
+   above the varied planner data the model learned from (31.0%). At 25 real demos, seed 1: 83% vs 88%.
 3. **Our Gaussian images cost a few points with planner demos** (4–8 points at 10/25 real demos, 4 at 50 on seed 1),
    **but more with the motion model's motions**: over 3 seeds, 43.0 ± 9.6% at 10 real demos and 61.0 ± 11.8% at 25,
    vs 73.0% and 79.0% for consistent planner demos with the same images. Not yet explained.
@@ -163,8 +163,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 
 ## Still running or on hold (CHTC, 2026-12-09 01:10)
 
-* Motion-model motions, the 3 remaining runs (10 real demos: simulator seed 3; 25 real demos: simulator seeds 2–3).
-  Results expected ~2026-12-09 02:30.
+* Motion-model motions, the 2 remaining runs (25 real demos, simulator images, seeds 2–3). ~02:30.
 * Consistent planner demos with Gaussian images at 50 real demos, seeds 2–3: released 2026-12-09 01:15, running
   (~02:35).
 
