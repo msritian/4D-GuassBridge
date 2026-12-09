@@ -74,8 +74,8 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: DP `load_demo_dataset` + `reorder_keys` load a merged file; shapes equal a real replayed demo;
   a 2k-iteration DP run on the merged file starts and logs loss.
 
-### A7 Downstream experiments — deps A5, A6, C9 — Status: in progress (2026-12-08): oracle (P-100/P-300), varied and Gaussian-image arms done on PickCube; generated arms wait for C9, see progress.md
-- Arms of §10.3 for StackCube (then PickCube): R-N, R-N+G-M, R-N+G-M filtered, R-N+P-M, R-N+G-M sim-rendered,
+### A7 Downstream experiments — deps A5, A6, C9 — Status: in progress (2026-12-08): control arms done on PickCube; first motion-model run (25 real demos, seed 1) = 83% with simulator images / 58% with Gaussian images vs 88% / 75% for planner demos; remaining seeds running, see progress.md
+- Arms of §10.3 for PickCube (StackCube dropped in A5: DP rgb peaks at ~8% there with ≤ 100 demos): R-N, R-N+G-M, R-N+G-M filtered, R-N+P-M, R-N+G-M sim-rendered,
   R-N+SL-M; N ∈ {10, 25, 50}, M ∈ {100, 300}; 3 seeds; 100 eval episodes.
 - Acceptance: table with mean ± std success; plot success vs N per arm.
 
