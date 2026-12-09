@@ -27,14 +27,18 @@ Status: todo · in progress · done · blocked
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
 | B4 Articulated reconstruction | Amogh | done (2026-12-06): models + acceptance (PR #11); floater fix (`amogh/b4-floaters`), variant prune + opacity reset | `gs/recon.py`, `gs/background.py`, `scripts/train_recon.py`, `chtc/recon.{sub,sh,txt}`, `tests/test_recon.py` | after floater fix: base 30.8 / 32.2 dB, 0 floater px; rings 27.9 / 28.2 dB; see B4 below |
 | B5 Renderer for trajectories | Amogh | done (2026-12-06): renderer + 20-episode evaluation on CHTC (`amogh/b4-floaters`) | `gs/render.py` (`load_scene`, `episode_part_T`, `camera_viewmats`, `render_episode`), `recon.scene_info`, `sim/capture.py` (`make_policy_env`, `sim_render_episode`), `scripts/eval_render.py`, `chtc/eval_render.{sub,sh,txt}`, `tests/test_render_episode.py` | 20 test episodes: PickCube base 29.2 dB / SSIM 0.934 / LPIPS 0.039; StackCube base 28.3 dB, hand 25.1 dB; 15–19 ms per frame (A100); see B5 below |
-| B6–B8 | Amogh | todo | — | |
+| B7 Scene-mode reconstruction | Amogh | done (2026-12-08): 40 CHTC jobs; 2 snapshots + robot asset = asset-model quality (base 29.2 / 28.2 dB, hand 25.4) | `scripts/scene_mode.py`, `recon.reconstruct(..., fixed=)` (+ `freeze_grads`, masked `reset_opacities`), `sim/capture.py` (`episode_configs`, `sim_render_episode(segmentation=True)`), `eval/render_metrics.py`, `chtc/scene_mode.{sub,sh,txt}`, tests in `test_recon.py`, `test_capture.py` | see B7 below; `results/b7/` |
+| B6 Labels: flow + tracks; 4D generation chain | Amogh | done (2026-12-08): 6 test episodes on CHTC, start + end -> 8 generated 4D trajectories each (`amogh/b6-4d-generation`) | `gs/render.py` (`render_episode(flow=)`, `orbit_cameras`, `track_points`, `episode_tracks`), `scripts/render_4d.py`, `scripts/eval_labels.py`, `chtc/gen4d.{sub,sh,txt}`, tests in `test_render_episode.py` | see "B6 + 4D generation" below |
+| B8 | Amogh | todo | — | |
 | C1 Geometry + trajectory core | Aditya (Shivam's task) | done (2026-11-06) | `src/gaussbridge/geometry.py`, `src/gaussbridge/trajectory.py`, `tests/test_geometry.py`, `tests/test_trajectory.py`, `tests/test_sim_integration.py` | 24/24 planner demos replay after the 128-step round trip; see C1 below |
 | C2 Kinematics (PandaFK) [none] | Amogh (Shivam's task) | done (2026-11-11) | `src/gaussbridge/sim/kinematics.py`, `tests/test_kinematics.py` | link poses vs sim ≤ 9.1e-7 m on 50 random configs, both robots; see C2 below |
-| C3 Dataset + model | Shivam | in progress (2026-11-13): code done, overfit passed, memory check pending | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; see C3 below |
-| C5 Metrics + harness | Shivam | in progress (2026-11-13): metrics, straight line, harness done; sanity passed | `src/gaussbridge/eval/{metrics,baselines}.py`, `scripts/eval_motion.py`, `tests/test_eval_metrics.py`, `results/c5/` | refs vs themselves: coverage 1, precision 1, minADE 0; penetration waits for C6 spheres, replay for A3; see C5 below |
-| C4 Training pipeline | Shivam | in progress (2026-11-13): pipeline done, CHTC trial running; real run needs A4 | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/stackcube_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | exact resume verified (CPU); see C4 below |
-| C6 Guidance, projection, filters | Shivam | in progress (2026-11-13): collision, attach projection, sampler guidance + λ sweep done; filters/selection todo | `src/gaussbridge/guidance/`, `scripts/sweep_guidance.py` | λ = 1: penetration −35% vs λ = 0, diversity unchanged; samples still jittery (see C6 below) |
-| C7–C9 | Shivam | todo | — | |
+| C3 Dataset + model | Shivam | done (2026-11-14, PR #10) | `src/gaussbridge/model/{dataset,encoders,dit,flow,evaluate}.py`, `scripts/overfit_motion.py`, `scripts/check_memory.py`, `chtc/{overfit,check_memory}.{sub,sh}`, `tests/test_motion_*.py` | overfit on 10 real episodes: 6 mm / 0.9° / 0.026 rad to the nearest episode, endpoints exact; bf16 batch 256 = 26.8 GB; see C3 below |
+| C5 Metrics + harness | Shivam | done (2026-11-14, PR #10); replay metric = A6's re-simulation | `src/gaussbridge/eval/{metrics,baselines}.py`, `scripts/eval_motion.py`, `tests/test_eval_metrics.py`, `results/c5/` | refs vs themselves: coverage 1, precision 1, minADE 0; penetration from C6; see C5 below |
+| C4 Training pipeline | Shivam | done (2026-12-08): final StackCube + PickCube models (QK-norm, lr 1e-4, 50k steps; branch `shivam/c4-full-training`) | `src/gaussbridge/model/train.py`, `scripts/train_motion.py`, `configs/train/{stackcube,pickcube}_v1.yaml`, `chtc/{train.sub,train.sh,pack.sh}`, `tests/test_motion_train.py` | val (50k, object goal): StackCube minADE 1.62 cm / cov 0.99 / jerk 119; PickCube 1.76 / 0.97 / 177 (no fix E: jerk 2382); weights in `/staging/s/smittal39/gb/runs/`; see C4 below |
+| C6 Guidance, projection, filters | Shivam | parts 1–3 done (PR #15); part 4 code done (2026-12-07, branch `shivam/c4-full-training`): filters, selection, `scripts/sample.py`; acceptance needs the full-data model | `src/gaussbridge/guidance/{collision,attach,guide,select}.py`, `scripts/{sweep_guidance,sample}.py`, `chtc/sample.{sub,sh}` | λ = 1: penetration −35% vs λ = 0, diversity unchanged; selection = medoid for DP data (A6), farthest-point for metrics |
+| C7 Baselines | Shivam | partial (2026-12-08): straight line + forward-only in the C8 table; AR baseline todo | `eval/baselines.py`, `scripts/eval_motion.py` | see C8 below |
+| C8 Metrics table | Shivam | first full table (2026-12-08), λ sweep + ablations todo | `chtc/eval_motion.{sub,sh}`, `results/c8/` | test split: model minADE 1.49 (Stack) / 1.68 cm (Pick), cov@3cm 0.99 / 0.96 vs straight 7.1 / 8.2 cm, 0; see C8 below |
+| C9 Generated data for downstream | Shivam | PickCube set done (2026-12-08) | `scripts/sample.py`, `chtc/sample.{sub,sh}`, `/staging/s/smittal39/gb/gen/gen_pick_v2.tar` | 298 canonical starts × 4 = 1,192 motions, acceptance 60%, every start kept 4; see C9 below |
 
 ## A1 — randomised planner demos
 
@@ -204,6 +208,94 @@ Endpoints exact throughout. Findings for the real run: (1) samples are jittery: 
 smooth / more sampling steps. (2) Speed depends on the card: ~180 steps/min (segment 1) vs ~50 (segment 2).
 (3) Checkpoints are 488 MB (model + EMA + optimiser): ~1 GB per run; write runs to /staging (home quota 40 GB).
 Results: `/staging/s/smittal39/gaussbridge/trial_stackcube_dev.tar.gz`.
+
+### Full-data training (2026-12-07, CHTC cluster 9320263, branch `shivam/c4-full-training`)
+* Task **PickCube** (downstream task since A5), release `data-a4-v1` (7,986 train / 400 val episodes, fetched by the
+  job over https), 100k steps (3,200 epochs; ~9 h on an A100), all goal modes, endpoint noise, EMA.
+* Jitter fixes in the recipe (C6 "Jitter fixes tested"): **A** = 30% uniform τ (`loss.p_uniform`), and new **E** =
+  per-feature standardisation (`model.feature_norm`): the flow runs on (x − mean) / std per (slot, feature) of the
+  training motions (std floored at 0.05), stats stored in the model's buffers; inputs/outputs stay in the motion
+  format, endpoints exact (tests: oracle zero loss and exact landing in the standardised space).
+* Runs: `pick_v1_norm` (A + E) and `pick_v1_nonorm` (A only: safety run and the E ablation). Their val losses are
+  in different spaces and not comparable; compare the val sample metrics (jerk, coverage, minADE).
+
+**Result of the first full-data runs (2026-12-08): good until ~50k steps, then diverged.** Val samples every 10k
+(object goal, EMA, 20 val starts × 16 samples):
+
+| run | best step | minADE / cov@3cm / prec@3cm / APD / jerk at best | at 100k |
+|---|---|---|---|
+| PickCube A+E (9320263.0) | 30k | 1.77 cm / 0.96 / 0.90 / 3.6 cm / **236** | 3.21 cm / 0.36 / 0.24 / 4.9 cm / 7.2e5 |
+| StackCube A+E (9320287.0) | 50k | 1.61 cm / 0.99 / 0.98 / 2.8 cm / **175** | 2.96 cm / 0.61 / 0.48 / 4.3 cm / 2.1e5 |
+| PickCube A only (9320263.1, cancelled at 86k) | — | 10k: 2.74 cm / 0.73 / 0.51 / 4.8 cm / 2.5e4 (A+E at 10k: 4.9e3) | diverged too |
+
+Cause: **gradient explosion**, not resuming (pauses at 40k/80k) and not fix E (the A-only run diverged as well).
+Gradient norms (before clipping) jump from ~0.3 to 1e6–1e12 from ~45k (PickCube) / ~54k (StackCube), the training
+loss doubles and never recovers. Only the last two checkpoints were kept, so the good 30–50k models are lost.
+Fix (runs of 2026-12-08): **QK-norm** (LayerNorm of attention queries and keys per head, `model.qk_norm`), lr 1e-4,
+50k steps, and every 10k-th checkpoint kept (`log.keep_every`) to choose the best by val samples.
+Fix E looked right while it lasted: at 10k the A+E PickCube run had 5× lower jerk and better coverage than A only.
+
+### Full-data training v2 (2026-12-08, CHTC 9321445 / 9322799): stable, final models
+Recipe = v1 + QK-norm, lr 1e-4, 50k steps, keep every 10k-th checkpoint, 30-minute checkpoint segments
+(`chtc/train.sub`; a backfill eviction with 120-minute segments lost 11k steps twice). No divergence in any run;
+gradient norms stay < 1. ~3 h per run on one GPU. Val samples (object goal, EMA, 20 val starts × 16 samples):
+
+| run | 10k | 20k | 30k | 40k | 50k (final) |
+|---|---|---|---|---|---|
+| StackCube A+E `stack_v2`: minADE cm / cov@3cm / jerk | 1.75 / 0.99 / 280 | 1.69 / 0.98 / 161 | 1.65 / 0.98 / 141 | 1.63 / 0.99 / 125 | **1.62 / 0.99 / 119** |
+| PickCube A+E `pick_v2` | 1.91 / 0.94 / 454 | 1.81 / 0.97 / 240 | 1.77 / 0.97 / 179 | 1.76 / 0.97 / 176 | **1.76 / 0.97 / 177** |
+| PickCube A only `pick_v2_nonorm` (fix-E ablation) | — | — | 2.03 / 0.96 / 2648 | 1.94 / 0.96 / 2481 | 1.94 / 0.97 / 2382 |
+
+The final (50k) EMA model is the best or tied in every run, so `final_ema.pt` is used everywhere.
+**Fix E is worth 13× in jerk** (177 vs 2382 at 50k) with better minADE/precision.
+Weights: `/staging/s/smittal39/gb/runs/{stack_v2,pick_v2,pick_v2_nonorm}.tar.gz` on the CHTC submit node (2.8 GB each:
+`final_ema.pt`, `ckpt/ckpt_00{1..5}0000.pt`, `config.yaml`, `log.jsonl`); readable by asdixit3 and akumar323 (ACL).
+
+## C8 — test-split motion metrics (2026-12-08, first full table)
+`chtc/eval_motion.sub`, test split of `data-a4-v1` (100 starts × 16 refs), S = 32 samples per case, guided/filtered
+use λ = 1. Full tables (both goal modes, all columns): `results/c8/{stack_v2,pick_v2,pick_v2_nonorm}_test.md`.
+Object goal (robot end unknown, the downstream setting); end object error is 0 for every inpainted method:
+
+| task | method | end TCP (cm) | minADE (cm) | cov@3cm | prec@3cm | cov@1cm | APD (cm) | jerk | pen>5mm | accept |
+|---|---|---|---|---|---|---|---|---|---|---|
+| StackCube | refs | 0.56 | 0.00 | 1.00 | 1.00 | 1.00 | 2.71 | 3.7 | 0.00 | — |
+| StackCube | straight | 18.34 | 7.09 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0.93 | — |
+| StackCube | **model** | 0.80 | **1.49** | **0.99** | 0.98 | 0.09 | 2.88 | 104 | 0.02 | 1.00 |
+| StackCube | guided (λ=1) | 0.80 | 1.49 | 0.99 | 0.98 | 0.09 | 2.88 | 415 | 0.01 | 1.00 |
+| StackCube | filtered | 0.69 | 1.39 | 0.98 | 0.98 | 0.21 | 2.50 | 729 | 0.00 | 0.68 |
+| StackCube | forward-only | 0.97 | 1.53 | 0.99 | 0.98 | 0.07 | 2.95 | 106 | 0.02 | 1.00 |
+| PickCube | refs | 0.39 | 0.00 | 1.00 | 1.00 | 1.00 | 3.51 | 3.3 | 0.00 | — |
+| PickCube | straight | 12.23 | 8.17 | 0.00 | 0.00 | 0.00 | 0.00 | 0 | 0.17 | — |
+| PickCube | **model** | 0.99 | **1.68** | **0.96** | 0.96 | 0.09 | 3.50 | 163 | 0.00 | 1.00 |
+| PickCube | guided (λ=1) | 0.92 | 1.68 | 0.96 | 0.96 | 0.09 | 3.50 | 1060 | 0.00 | 1.00 |
+| PickCube | filtered | 0.70 | 1.66 | 0.95 | 0.97 | 0.14 | 3.22 | 2210 | 0.00 | 0.64 |
+| PickCube | forward-only | 15.41 | 2.58 | 0.78 | 0.45 | 0.00 | 4.83 | 155 | 0.00 | 1.00 |
+| PickCube | model, no fix E | 2.71 | 1.84 | 0.95 | 0.94 | 0.01 | 3.67 | 2460 | 0.23 | 1.00 |
+
+Readings:
+* The model beats the straight line everywhere (minADE 1.5–1.7 vs 7–8 cm, coverage 0.96–0.99 vs 0) and lands on
+  the object end exactly; forward-only misses the end (StackCube object end 0.63 cm; PickCube it drifts 15 cm at the
+  TCP and its precision drops to 0.45, i.e. the goal matters most on PickCube where the goal site is random).
+* **Collision guidance at λ = 1 is not worth it:** penetration > 5 mm is already ≤ 2% without it, and it raises jerk
+  4–6×. The filtered row inherits that (it filters guided samples), plus the projection's snap of the object to the
+  TCP. Generation for C9 uses λ = 0. A λ sweep for the table is still open.
+* Coverage@1cm stays low (≤ 0.2): samples are near references but not on them at 1 cm; @3cm is the headline (§10.1).
+
+**Filter bug fixed (commit d12b9ab):** the joint-limit filter rejected ~94% of samples because the finger, fully
+open (+1) for most of a motion, overshoots by ≤ 0.03 (0.6 mm). It is now clamped into [−1, 1]; arm joints are still
+checked strictly. StackCube test (30 starts × 32): acceptance 4% → 74% (λ = 0), every start keeps samples;
+the remaining rejections are the grasp projection (75% pass). λ = 0.25 adds 1 point of acceptance at 2× the time.
+
+## C9 — generated PickCube data for A7 (2026-12-08, CHTC 9323541)
+`chtc/sample.sub` with `pick_v2/final_ema.pt` on `PickCube-v1_episodes_policy_canon_new.tar` (release data-a6-v1,
+canonical policy seeds 31000–31299, 298 files): object goal, S = 32 samples per start, λ = 0, filters on (grasp
+projection, penetration ≤ 5 mm, joint limits; jerk filter off), **medoid** selection (A6: one consistent strategy per
+start helps DP most), keep 4 → `gen_pick_v2/<seed>_<rank>.npz` (rank 00 = most typical) + `report.json`.
+* 298 starts, 9,536 samples, 315 s on one GPU; acceptance 59.7% (projection 59.8%, penetration 99.8%, joint limits
+  99.7%); no start without picks → 1,192 Episodes.
+* Location: `/staging/s/smittal39/gb/gen/gen_pick_v2.tar` (10.9 MB, readable by asdixit3 and akumar323). For R-N +
+  G-M with M = 300 take rank 00 of every start (`*_00.npz`, 298 motions); ranks 01–03 give more.
+* Not yet: physics-replay success (A6's re-simulation filter reports it when exporting).
 
 ## C5 — metrics + evaluation harness (Shivam)
 
@@ -1042,6 +1134,152 @@ covers more of the frame (7.3% vs 4.9% interior pixels) and its interior is 1.2 
 Possible improvement if the DP appearance-gap arm shows it matters: add training configurations sampled from planner
 train-split states (captures cost 0.34 s each). Hand camera (StackCube only, not used downstream): the table's wood
 grain is blurred at a few cm (table Gaussians too coarse for the close view).
+
+## B7 — scene-mode reconstruction (start + end captures only)
+
+**Question:** how good is the 3D world if all we have is the two snapshots the method is conditioned on (the real use
+case, CLAUDE.md §7.2 use 2), instead of the asset model built from 8 random configurations?
+
+**What runs** (`scripts/scene_mode.py`, one test episode per job): capture the episode's **first and last state** from
+every capture camera (wide + close rings + policy cameras = 53 cameras for PickCube, 54 for StackCube; a phone
+walk-around stand-in), reconstruct, render **every step** of the episode from the policy cameras and compare with
+ManiSkill (as B5). Three rows per episode, same ground truth:
+* `asset`: the B4 asset model, not retrained (the B5 number for that episode; reference);
+* `robot`: robot links taken from the asset model (a real robot is a known, fixed asset), table + ground + objects
+  reconstructed from the 2 snapshots: `reconstruct(cap, fixed=asset.subset(robot links))`. Fixed parts are
+  rendered (occlusion) but get zero gradients (`freeze_grads`: params and `means2d`, so gsplat never densifies them),
+  no opacity reset, unbounded boxes; the returned model holds them exactly (gsplat's opacity pruning may drop a few
+  transparent ones during training: `fixed_pruned`, re-added at the end);
+* `full`: everything from the 2 snapshots.
+Metrics per camera: PSNR / SSIM / LPIPS over all frames, over the 2 captured frames (`ends`) and the rest
+(`between`: configurations never seen), and `obj_psnr` over the pixels ManiSkill labels as a task object (the
+cube's hidden faces show up there). Same 20 episodes per task as B5 (first 20 `*_00` test files; StackCube has no
+`20009_00`, so it ends at `20020_00`).
+
+**Laptop smoke** (PickCube `20000_00`, 1,500 iterations only, so numbers are not results): capture 5 s, ~80 s per
+reconstruction; base_camera all frames: asset 29.4 dB, robot 28.8, full 28.4 (ends 33.2: fits the 2 seen states);
+`fixed_pruned` 5.8k of ~200k robot Gaussians. Tests: fixed part bit-identical after `reconstruct`, masked reset,
+`freeze_grads`, `episode_configs`, segmentation render; 139 pass (excluding `test_export.py`, which needs mplib).
+
+**CHTC:** `chtc/scene_mode.sub` × `chtc/scene_mode.txt` (40 jobs: 20 PickCube + 20 StackCube), 30k iterations
+(`ReconConfig` defaults, as B4), outputs `scene_runs/<task>_<episode>.tar` = json + video
+(ManiSkill | asset | robot | full).
+
+### Results (2026-12-08, CHTC cluster 9322685, commit 0e0a7b8): 40 / 40 jobs, 20 episodes per task
+Mean over episodes, all frames of each episode, vs ManiSkill (± = std over episodes). Per-episode JSON in
+`results/b7/episodes/`, this table in `results/b7/summary.{md,json}`, videos (ManiSkill | asset | robot | full) for
+`20000_00` in `results/b7/`; all 40 videos in `data/chtc/scene_runs/` (not in git).
+
+| task | camera | variant | PSNR all | SSIM | LPIPS | PSNR ends (2 seen states) | PSNR between (unseen) | object-pixel PSNR | train (min) |
+|---|---|---|---|---|---|---|---|---|---|
+| PickCube | base | asset | 29.23 ± 0.45 | 0.934 | 0.039 | 29.79 | 29.22 | 16.2 | — |
+| PickCube | base | robot | 29.18 ± 0.44 | 0.933 | 0.039 | 29.90 | 29.17 | 18.2 | 21 |
+| PickCube | base | full | 29.98 ± 0.32 | 0.937 | 0.035 | 37.47 | 29.87 | 19.1 | 20 |
+| StackCube | base | asset | 28.26 ± 0.41 | 0.918 | 0.046 | 28.56 | 28.26 | 18.6 | — |
+| StackCube | base | robot | 28.23 ± 0.40 | 0.918 | 0.046 | 28.70 | 28.22 | 19.2 | 23 |
+| StackCube | base | full | 28.90 ± 0.40 | 0.921 | 0.043 | 33.26 | 28.86 | 20.4 | 22 |
+| StackCube | hand | asset | 25.06 ± 0.71 | 0.779 | 0.080 | 25.49 | 25.06 | 24.3 | — |
+| StackCube | hand | robot | 25.42 ± 0.58 | 0.800 | 0.070 | 36.61 | 25.30 | 29.0 | 23 |
+| StackCube | hand | full | 25.28 ± 0.52 | 0.798 | 0.069 | 39.14 | 25.12 | 28.4 | 22 |
+
+Readings:
+* **Two snapshots are enough.** With the robot taken from the asset (`robot`, the practical setting and the world used
+  by gen4d), the policy views match the asset model built from 8 random configurations: base 29.18 vs 29.23 dB
+  (Pick), 28.23 vs 28.26 (Stack), hand 25.42 vs 25.06; on frames never captured ("between") the same.
+* **Everything from 2 snapshots (`full`) is even slightly better on base_camera** (+0.6–0.8 dB, also on unseen
+  frames: 29.87 / 28.86) because the scene-specific fit also refits the robot under this episode's view set; it
+  over-fits the captured states (ends 37.5 / 33.3 / 39.1 dB vs 29.9 / 28.9 / 25.1 between). Caveat for using it for
+  generated motions: its robot has only seen 2 arm configurations; motions far from both may expose unseen link
+  surfaces (not measured; gen4d uses `robot`).
+* **Objects are the weakest pixels** (object-pixel PSNR 18–20 dB base vs ~29 for the frame), but the snapshot models
+  beat the asset model there (Pick 18.2–19.1 vs 16.2; Stack hand 28.4–29.0 vs 24.3): the cube appearance comes from
+  this episode's own lighting/pose.
+* **Failure cases:** (1) hidden faces: a cube face never visible in either snapshot (its underside at rest, the
+  sides covered by the gripper at the end) is only constrained by the 32-direction shell; it shows when the cube is
+  carried and turned (object-pixel PSNR above). (2) The hand camera close to the table: the worst frames of every
+  StackCube episode (≈ 22 dB, e.g. `20007_00` step 83–86) are when the hand camera looks at the table from a few cm,
+  where the wood texture is blurred (the close ring sees it from 0.5 m). (3) No floater count here (`recon.py`'s
+  bounds pruning and opacity reset are on, as in B4).
+* Cost: one reconstruction ≈ 20–23 min on a CHTC GPU (30k iterations), captures ≈ 7–10 s.
+
+## B6 + 4D generation — start + end captures -> many 4D trajectories (2026-12-08, `amogh/b6-4d-generation`)
+
+**Goal:** the project's output end to end (CLAUDE.md §0): from one episode's start and end, a Gaussian world at every
+step of many different motions, rendered from any camera with RGB, depth, part labels, flow and point tracks.
+Until now each stage existed alone (B4/B7 worlds, C6 sampler, B5 renderer) and no generated motion had been rendered.
+
+**Chain** (`chtc/gen4d.sh`, one test episode per job):
+1. **World** from the episode's start + end captures (B7 `scene_mode.py --variants robot --save`: robot links from the
+   asset, table/ground/objects from the 2 snapshots; also writes that episode's B7 row), or the asset model.
+2. **Motions:** `scripts/sample.py` (Shivam, C6) with the trained model: S = 32 samples between the same start and
+   the objects' end (robot end free), filters, k = 8 by farthest-point selection. Skipped while there is no model.
+3. **4D:** `scripts/render_4d.py` poses the world along the reference and every sample: policy cameras + 2 novel
+   orbit views (capture-ring radius, 35° elevation); per motion `<name>.4d.npz` (policy cameras: rgb, depth,
+   label, optical flow, scene flow, valid mask, 2D tracks + visibility; 3D tracks), `grid.mp4` (rows = reference,
+   samples; columns = cameras), `paths.png` (TCP solid, objects dashed over the start frame), `summary.json`
+   (start/end error vs the reference, APD).
+4. **Label check (B6 acceptance)** vs ManiSkill on the reference episode: `scripts/eval_labels.py`.
+
+**B6 labels** (`gs/render.py`): `render_episode(..., flow=True)` renders two extra feature-channel groups per
+Gaussian, alpha-normalised, where alpha > 0.5: scene flow μ_w(t+1) − μ_w(t) and optical flow = its projection in
+camera(t+1) minus in camera(t) (so a moving hand camera is included). Tracks: query points = rendered **surface**
+points of every moving part (`track_points` → `surface_points`: on the visible surface, not the cubes' interior
+blobs), posed by FK / object poses, projected; visible = in front, inside the image, |z − rendered depth| < 1 cm.
+
+**Laptop checks** (B4 asset models, test episode `20000_00`, one per task; not the CHTC numbers):
+
+| task / camera | object track points on ManiSkill's mask of their part: pixel / within 1 px | robot: pixel / 1 px | warp error on moving pixels, our flow vs zero flow (0–255) | all surface pixels |
+|---|---|---|---|---|
+| PickCube base | 94.9% / 100% | 88.8% / 99.97% | **6.46 vs 9.55** | 0.76 vs 0.73 |
+| StackCube base | 89.7% / 100% | 92.3% / 99.97% | **7.08 vs 11.47** | 0.67 vs 0.65 |
+| StackCube hand | 98.6% / 100% | 92.6% / 94.8% | **4.38 vs 9.10** | 3.47 vs 6.35 |
+
+* Tracks: within 1 px every visible object point is on its own cube. The strict-pixel rate is limited by resolution:
+  a base_camera pixel is ~3.5 mm, a cube ~10 px wide, so surface points within half a pixel of its silhouette fall on
+  the neighbour pixel (stricter surface sampling, alpha 0.9/0.99, or a 5 mm depth tolerance do not change this
+  consistently). The close hand camera reaches 98.6%. Read the B6 "> 98%" acceptance at 1 px.
+* Flow: on moving pixels it explains ManiSkill's next frame 32–52% better than zero flow (acceptance met). Over all
+  surface pixels of the fixed camera it is a wash: most are static, and sub-pixel flows on slowly moving parts only
+  add bilinear blur against aliased ground truth.
+* Pipeline smoke with an untrained motion model (random weights from `shivam/c4-full-training`, `--no-filter`): sampler
+  output → render_4d works; samples start exactly at the episode's start (µm) and the objects end exactly at its end.
+  Rendering ~30–40 ms per 128² frame on the RTX 4060 laptop; a 4D bundle is ~10–25 MB per motion (policy cameras).
+
+**CHTC:** `chtc/gen4d.sub` × `chtc/gen4d.txt` (2026-12-08: Shivam's final C4 models, `pick_v2` / `stack_v2`
+`final_ema.pt`, on 3 PickCube + 3 StackCube test episodes, scene mode, object goal, S = 32, keep 8 farthest, λ = 0
+as in C8/C9). The branch merges `shivam/c4-full-training`, so `git archive HEAD` carries the sampler and model code.
+Only `final_ema.pt` is shipped (`motion_runs/<run>.tar.gz`, see the submit file header), not the 2.8 GB run tar.
+Outputs `gen4d_runs/<task>_<episode>_<mode>_<run>.tar`.
+
+### Results (2026-12-08, CHTC cluster 9323596, commit 6208cd7): first generated 4D trajectories
+6 test episodes, world from start + end only (robot from the asset), object goal, 32 samples → filters → 8 kept by
+farthest-point. Small outputs in `results/gen4d/<task>_<ep>_scene_<run>/` (grid video, start/end snapshots, path
+figure, summary, sampler report, labels, scene scores; index in `results/gen4d/README.md`); the full tars (4D bundles, grid videos) are in `data/chtc/gen4d_runs/` (not in git).
+
+| episode | accepted / 32 | APD (cm) | start, object end err | TCP end vs ref (mm) | duration (s), ref | jerk median | world PSNR base / hand (dB) | object tracks on part strict / 1 px (base; hand) | flow vs zero, moving px (base; hand) |
+|---|---|---|---|---|---|---|---|---|---|
+| Pick 20000_00 | 18 | 3.84 | 0 / 0 mm | 4.1–10.7 | 6.4–10.0, 8.9 | 97 | 29.4 / — | 0.89 / 1.00 | 6.5 vs 9.5 (−32%) |
+| Pick 20001_00 | 21 | 4.03 | 0 / 0 mm | 2.9–11.5 | 5.4–8.8, 8.9 | 130 | 29.7 / — | 0.95 / 1.00 | 8.1 vs 14.5 (−44%) |
+| Pick 20002_00 | 21 | 5.15 | 0 / 0 mm | 3.1–12.3 | 5.6–13.3, 7.2 | 194 | 29.2 / — | 0.84 / 1.00 | 8.4 vs 13.3 (−36%) |
+| Stack 20000_00 | 23 | 2.62 | 0 / 0 mm | 3.4–8.0 | 6.7–11.5, 10.4 | 76 | 28.0 / 25.6 | 0.91 / 1.00; 0.98 / 1.00 | −38%; −52% |
+| Stack 20001_00 | 24 | 4.02 | 0 / 0 mm | 3.7–11.7 | 7.5–11.6, 10.9 | 75 | 28.3 / 25.5 | 0.76 / 1.00; 0.96 / 1.00 | −34%; −55% |
+| Stack 20002_00 | 26 | 2.91 | 0 / 0 mm | 2.2–7.6 | 6.4–11.1, 8.2 | 113 | 28.4 / 26.4 | 0.76 / 1.00; 0.98 / 1.00 | −32%; −56% |
+
+Readings:
+* **The objective works end to end:** from two snapshots, every episode yields 8 different 4D trajectories that start
+  exactly at the start state and put the cubes exactly at their end pose, each rendered from the policy cameras and
+  2 novel views with depth, labels, flow and tracks. Visually (grid videos, key frames) every generated motion
+  reaches, grasps, carries and places/stacks the cube; approach arcs and timing differ (path figures).
+* **The world from 2 snapshots is as good as the asset model:** base 29.2–29.7 dB (Pick) / 28.0–28.4 (Stack), hand
+  25.5–26.4, vs asset mode (B5) 29.2 / 28.3 / 25.1.
+* **Diversity:** APD 2.6–5.2 cm among the 8 kept, about the spread of the planner's own references (C8: 2.7 / 3.5 cm).
+  Rejections (19–44%) all come from the grasp projection; none from penetration or joint limits.
+* **Labels (B6 acceptance):** every visible object track point lands on its part within 1 px (strict pixel 76–98%:
+  a cube is ~10 px wide at 128², so edge points fall on the neighbouring pixel); flow beats zero flow by 32–56% on
+  moving pixels. B6 accepted at 1 px.
+* **Caveats:** generated motions are far less smooth than the planner's (jerk median 75–194 vs ~3 for references,
+  C8); grasps are kinematic (the projection carries the cube with the TCP), physics replay not checked here (A6's
+  re-simulation export would). Cost: world ≈ 18–27 min per episode, sampling ≈ 1 s, rendering 13–18 ms per frame.
 
 ## Windows setup (Amogh, 2026-11-10; RTX 4060 Laptop 8 GB, driver 616.56)
 

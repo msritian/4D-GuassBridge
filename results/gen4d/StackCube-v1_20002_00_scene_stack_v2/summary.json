@@ -1,0 +1,168 @@
+{
+ "world": "out/scene/StackCube-v1_20002_00_robot",
+ "cameras": [
+  "base_camera",
+  "hand_camera",
+  "orbit_0",
+  "orbit_1"
+ ],
+ "motions": {
+  "ref_20002_00": {
+   "cond": null,
+   "sample": null,
+   "frames": 164,
+   "seconds": 8.2,
+   "render_ms_per_frame": 13.78,
+   "source": "test_20000/traj_32",
+   "start_obj_mm": 0.0,
+   "end_obj_mm": 0.0,
+   "start_tcp_mm": 0.0,
+   "end_tcp_mm": 0.0,
+   "track_visible_frac": {
+    "base_camera": 0.146,
+    "hand_camera": 0.082
+   }
+  },
+  "gen_20002_00": {
+   "cond": "20002_00.npz",
+   "sample": 13,
+   "frames": 142,
+   "seconds": 7.1,
+   "render_ms_per_frame": 13.52,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 4.78761550039053,
+   "track_visible_frac": {
+    "base_camera": 0.106,
+    "hand_camera": 0.068
+   }
+  },
+  "gen_20002_01": {
+   "cond": "20002_00.npz",
+   "sample": 21,
+   "frames": 171,
+   "seconds": 8.55,
+   "render_ms_per_frame": 13.4,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 2.8453837148845196,
+   "track_visible_frac": {
+    "base_camera": 0.123,
+    "hand_camera": 0.067
+   }
+  },
+  "gen_20002_02": {
+   "cond": "20002_00.npz",
+   "sample": 25,
+   "frames": 209,
+   "seconds": 10.45,
+   "render_ms_per_frame": 13.61,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 4.318702965974808,
+   "track_visible_frac": {
+    "base_camera": 0.142,
+    "hand_camera": 0.077
+   }
+  },
+  "gen_20002_03": {
+   "cond": "20002_00.npz",
+   "sample": 9,
+   "frames": 222,
+   "seconds": 11.1,
+   "render_ms_per_frame": 13.68,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 4.783113021403551,
+   "track_visible_frac": {
+    "base_camera": 0.142,
+    "hand_camera": 0.087
+   }
+  },
+  "gen_20002_04": {
+   "cond": "20002_00.npz",
+   "sample": 0,
+   "frames": 184,
+   "seconds": 9.2,
+   "render_ms_per_frame": 13.42,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 5.750072654336691,
+   "track_visible_frac": {
+    "base_camera": 0.134,
+    "hand_camera": 0.073
+   }
+  },
+  "gen_20002_05": {
+   "cond": "20002_00.npz",
+   "sample": 23,
+   "frames": 127,
+   "seconds": 6.35,
+   "render_ms_per_frame": 13.59,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 2.151769818738103,
+   "track_visible_frac": {
+    "base_camera": 0.122,
+    "hand_camera": 0.072
+   }
+  },
+  "gen_20002_06": {
+   "cond": "20002_00.npz",
+   "sample": 30,
+   "frames": 147,
+   "seconds": 7.35,
+   "render_ms_per_frame": 13.48,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 7.592133246362209,
+   "track_visible_frac": {
+    "base_camera": 0.129,
+    "hand_camera": 0.078
+   }
+  },
+  "gen_20002_07": {
+   "cond": "20002_00.npz",
+   "sample": 17,
+   "frames": 153,
+   "seconds": 7.65,
+   "render_ms_per_frame": 13.65,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 3.725290298461914e-06,
+   "start_tcp_mm": 2.514570951461792e-05,
+   "end_tcp_mm": 5.424194037914276,
+   "track_visible_frac": {
+    "base_camera": 0.152,
+    "hand_camera": 0.081
+   }
+  }
+ },
+ "generated": 8,
+ "apd_cm": 2.9097525563696123,
+ "rows": [
+  "ref_20002_00",
+  "gen_20002_00",
+  "gen_20002_01",
+  "gen_20002_02",
+  "gen_20002_03",
+  "gen_20002_04",
+  "gen_20002_05",
+  "gen_20002_06",
+  "gen_20002_07"
+ ]
+}

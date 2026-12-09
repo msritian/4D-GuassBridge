@@ -1,0 +1,168 @@
+{
+ "world": "out/scene/StackCube-v1_20001_00_robot",
+ "cameras": [
+  "base_camera",
+  "hand_camera",
+  "orbit_0",
+  "orbit_1"
+ ],
+ "motions": {
+  "ref_20001_00": {
+   "cond": null,
+   "sample": null,
+   "frames": 218,
+   "seconds": 10.9,
+   "render_ms_per_frame": 13.74,
+   "source": "test_20000/traj_16",
+   "start_obj_mm": 0.0,
+   "end_obj_mm": 0.0,
+   "start_tcp_mm": 0.0,
+   "end_tcp_mm": 0.0,
+   "track_visible_frac": {
+    "base_camera": 0.152,
+    "hand_camera": 0.08
+   }
+  },
+  "gen_20001_00": {
+   "cond": "20001_00.npz",
+   "sample": 16,
+   "frames": 159,
+   "seconds": 7.95,
+   "render_ms_per_frame": 13.27,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 6.509958766400814,
+   "track_visible_frac": {
+    "base_camera": 0.129,
+    "hand_camera": 0.066
+   }
+  },
+  "gen_20001_01": {
+   "cond": "20001_00.npz",
+   "sample": 19,
+   "frames": 175,
+   "seconds": 8.75,
+   "render_ms_per_frame": 13.6,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 8.238865993916988,
+   "track_visible_frac": {
+    "base_camera": 0.114,
+    "hand_camera": 0.063
+   }
+  },
+  "gen_20001_02": {
+   "cond": "20001_00.npz",
+   "sample": 20,
+   "frames": 185,
+   "seconds": 9.25,
+   "render_ms_per_frame": 13.33,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 7.958569563925266,
+   "track_visible_frac": {
+    "base_camera": 0.11,
+    "hand_camera": 0.062
+   }
+  },
+  "gen_20001_03": {
+   "cond": "20001_00.npz",
+   "sample": 2,
+   "frames": 170,
+   "seconds": 8.5,
+   "render_ms_per_frame": 13.19,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 11.665293015539646,
+   "track_visible_frac": {
+    "base_camera": 0.119,
+    "hand_camera": 0.078
+   }
+  },
+  "gen_20001_04": {
+   "cond": "20001_00.npz",
+   "sample": 14,
+   "frames": 222,
+   "seconds": 11.1,
+   "render_ms_per_frame": 13.72,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 6.154022645205259,
+   "track_visible_frac": {
+    "base_camera": 0.146,
+    "hand_camera": 0.077
+   }
+  },
+  "gen_20001_05": {
+   "cond": "20001_00.npz",
+   "sample": 27,
+   "frames": 231,
+   "seconds": 11.55,
+   "render_ms_per_frame": 13.57,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 5.7639190927147865,
+   "track_visible_frac": {
+    "base_camera": 0.145,
+    "hand_camera": 0.075
+   }
+  },
+  "gen_20001_06": {
+   "cond": "20001_00.npz",
+   "sample": 30,
+   "frames": 150,
+   "seconds": 7.5,
+   "render_ms_per_frame": 13.44,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 3.710009390488267,
+   "track_visible_frac": {
+    "base_camera": 0.121,
+    "hand_camera": 0.065
+   }
+  },
+  "gen_20001_07": {
+   "cond": "20001_00.npz",
+   "sample": 10,
+   "frames": 159,
+   "seconds": 7.95,
+   "render_ms_per_frame": 13.17,
+   "source": "gaussbridge:stack_v2/final_ema.pt",
+   "start_obj_mm": 3.725290298461914e-06,
+   "end_obj_mm": 9.313225746154785e-06,
+   "start_tcp_mm": 7.508562305247324e-05,
+   "end_tcp_mm": 4.616063553839922,
+   "track_visible_frac": {
+    "base_camera": 0.117,
+    "hand_camera": 0.066
+   }
+  }
+ },
+ "generated": 8,
+ "apd_cm": 4.019932975282248,
+ "rows": [
+  "ref_20001_00",
+  "gen_20001_00",
+  "gen_20001_01",
+  "gen_20001_02",
+  "gen_20001_03",
+  "gen_20001_04",
+  "gen_20001_05",
+  "gen_20001_06",
+  "gen_20001_07"
+ ]
+}

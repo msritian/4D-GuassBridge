@@ -12,8 +12,9 @@ echo "host $(hostname)  start $(date)  run $run  config $config  args $*"
 nvidia-smi --query-gpu=name,memory.total --format=csv || true
 
 if [ ! -d code ]; then mkdir -p code && tar -xzf gb_code.tar.gz -C code; fi
-[ -d train ] || tar -xf episodes_train.tar
-[ -d val ] || tar -xf episodes_val.tar
+# episodes_*.tar from chtc/pack.sh, or <task>_episodes_*.tar downloaded from the data-a4-v1 release (same layout)
+[ -d train ] || tar -xf *episodes_train.tar
+[ -d val ] || tar -xf *episodes_val.tar
 export PYTHONPATH="$PWD/code/src"
 export GB_URDF_DIR="$PWD/code/urdf"              # FK for validation metrics without ManiSkill (kinematics.urdf_path)
 # pytorch_kinematics (FK) is not in the PyTorch image; ManiSkill pins 0.7.6 (CLAUDE.md §3.1)
