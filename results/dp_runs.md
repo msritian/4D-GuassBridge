@@ -113,7 +113,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | + 100 planner demos, consistent | simulator | 88% | 91% | 65% | 81.3 ± 14.2% |
 | + 100 planner demos, consistent | **Gaussian** | 75% | 70% | 74% | 73.0 ± 2.6% |
 | + 300 planner demos, consistent | simulator | 98% | 97% | 99% | **98.0 ± 1.0%** |
-| + 100 motion-model motions | **Gaussian** | 36% | running | running | — |
+| + 100 motion-model motions | **Gaussian** | 36% | 54% | running | — |
 | + 100 motion-model motions | simulator | 81% | running | running | — |
 
 ### 25 real demos
@@ -163,10 +163,10 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 
 ## Still running or on hold (CHTC, 2026-12-09 01:10)
 
-* Motion-model motions, all 6 remaining runs running at once (10 real demos: Gaussian seeds 2–3, simulator seeds
-  2–3; 25 real demos: simulator seeds 2–3). Results expected ~2026-12-09 02:30.
-* Consistent planner demos with Gaussian images at 50 real demos, seeds 2–3: released 2026-12-09 01:15 (restart from
-  scratch, ~70 min once a GPU frees up).
+* Motion-model motions, the 5 remaining runs (10 real demos: Gaussian seed 3, simulator seeds 2–3; 25 real demos:
+  simulator seeds 2–3). Results expected ~2026-12-09 02:30.
+* Consistent planner demos with Gaussian images at 50 real demos, seeds 2–3: released 2026-12-09 01:15, running
+  (~02:35).
 
 ## Where things are
 
