@@ -69,15 +69,20 @@ class Attention(nn.Module):
     """Multi-head attention of queries x [B, S, d] over keys/values ctx [B, T, d].
     key_mask [B, T] bool: False = this key is hidden from every query (padding)."""
 
-    def __init__(self, d, heads):
+    def __init__(self, d, heads, qk_norm=False):
         super().__init__()
         self.heads = heads
         self.q, self.kv, self.out = nn.Linear(d, d), nn.Linear(d, 2 * d), nn.Linear(d, d)
+        # QK-norm (SD3, ViT-22B): LayerNorm of queries and keys per head bounds the attention logits. Without it the
+        # full-data runs blew up after ~45k steps (gradient norms 1e6-1e12, progress.md C4 "Full-data training").
+        self.q_norm = nn.LayerNorm(d // heads, eps=1e-6) if qk_norm else nn.Identity()
+        self.k_norm = nn.LayerNorm(d // heads, eps=1e-6) if qk_norm else nn.Identity()
 
     def forward(self, x, ctx, key_mask):
         B, S, d = x.shape
-        q = self.q(x).view(B, S, self.heads, -1).transpose(1, 2)                   # [B, h, S, d/h]
+        q = self.q_norm(self.q(x).view(B, S, self.heads, -1)).transpose(1, 2)      # [B, h, S, d/h]
         k, v = self.kv(ctx).view(B, ctx.shape[1], 2, self.heads, -1).permute(2, 0, 3, 1, 4)
+        k = self.k_norm(k)
         y = F.scaled_dot_product_attention(q, k, v, attn_mask=key_mask[:, None, None, :])
         return self.out(y.transpose(1, 2).reshape(B, S, d))
 
@@ -85,11 +90,11 @@ class Attention(nn.Module):
 class Block(nn.Module):
     """self-attention -> cross-attention -> MLP, each pre-normed, modulated and gated by the noise level."""
 
-    def __init__(self, d, heads, mlp_ratio):
+    def __init__(self, d, heads, mlp_ratio, qk_norm=False):
         super().__init__()
         self.norm1, self.norm2, self.norm3 = (nn.LayerNorm(d, elementwise_affine=False, eps=1e-6) for _ in range(3))
-        self.self_attn = Attention(d, heads)
-        self.cross_attn = Attention(d, heads)
+        self.self_attn = Attention(d, heads, qk_norm)
+        self.cross_attn = Attention(d, heads, qk_norm)
         self.mlp = nn.Sequential(nn.Linear(d, mlp_ratio * d), nn.GELU(approximate="tanh"), nn.Linear(mlp_ratio * d, d))
         self.ada = nn.Sequential(nn.SiLU(), nn.Linear(d, 9 * d))  # shift, scale, gate for each of 3 sub-layers
 
@@ -107,10 +112,19 @@ class MotionDiT(nn.Module):
     """See the module docstring. `config` holds the constructor arguments (saved with checkpoints)."""
 
     def __init__(self, n_steps=N_STEPS, n_entities=1 + K_MAX, n_features=NUM_FEATURES, d_model=384, depth=8,
-                 heads=6, mlp_ratio=4):
+                 heads=6, mlp_ratio=4, feature_norm=False, qk_norm=False):
         super().__init__()
         self.config = {"n_steps": n_steps, "n_entities": n_entities, "n_features": n_features, "d_model": d_model,
                        "depth": depth, "heads": heads, "mlp_ratio": mlp_ratio}
+        if qk_norm:
+            self.config["qk_norm"] = True  # only recorded when on, so older checkpoints' configs still match
+        if feature_norm:
+            # Per-feature standardisation (flow.py "Feature standardisation"): the network works on
+            # (x - feat_mean) / feat_std. Buffers, so they are saved and loaded with the weights; set from the
+            # training data by set_feature_stats before training. Old checkpoints (no buffers) load unchanged.
+            self.config["feature_norm"] = True
+            self.register_buffer("feat_mean", torch.zeros(n_entities, n_features))
+            self.register_buffer("feat_std", torch.ones(n_entities, n_features))
         d = d_model
         self.n_steps, self.n_entities, self.n_features = n_steps, n_entities, n_features
 
@@ -128,7 +142,7 @@ class MotionDiT(nn.Module):
         self.tau_mlp = nn.Sequential(nn.Linear(256, d), nn.SiLU(), nn.Linear(d, d))
 
         # 2. transformer blocks
-        self.blocks = nn.ModuleList(Block(d, heads, mlp_ratio) for _ in range(depth))
+        self.blocks = nn.ModuleList(Block(d, heads, mlp_ratio, qk_norm) for _ in range(depth))
 
         # 4. output: final adaLN (shift, scale) + linear heads
         self.norm_out = nn.LayerNorm(d, elementwise_affine=False, eps=1e-6)
@@ -136,6 +150,12 @@ class MotionDiT(nn.Module):
         self.head = nn.Linear(d, n_features)
         self.head_dur = nn.Linear(d, 1)
         self._init_weights()
+
+    @torch.no_grad()
+    def set_feature_stats(self, mean, std):
+        """Store the training data's per-(entity slot, feature) mean and std [E, F] (flow.feature_stats)."""
+        self.feat_mean.copy_(mean)
+        self.feat_std.copy_(std)
 
     def _init_weights(self):
         """DiT initialisation: Xavier for linear layers, small random embeddings, and ZERO for every adaLN layer
