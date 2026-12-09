@@ -88,14 +88,14 @@ def write_h5(path, items, template_json):
     with h5py.File(path, "w") as f:
         for i, (ep, act, obs) in enumerate(items):
             g = f.create_group(f"traj_{i}")
-            L = len(act)
+            L, ok = len(act), ep.meta.get("resim_success", True)
             assert len(obs["agent"]["qpos"]) == L + 1
             _write(g, {"actions": act, "obs": obs, "terminated": np.zeros(L, bool), "truncated": np.zeros(L, bool),
-                       "success": np.arange(L) == L - 1})
+                       "success": (np.arange(L) == L - 1) & ok})
             seed = ep.meta["seed"]
             episodes.append({"episode_id": i, "episode_seed": seed, "control_mode": info["env_info"]["env_kwargs"]
                              ["control_mode"], "elapsed_steps": L, "reset_kwargs": {"options": None, "seed": seed},
-                             "success": True, "source": ep.meta.get("source", "gaussbridge")})
+                             "success": ok, "source": ep.meta.get("source", "gaussbridge")})
     out = {**info, "episodes": episodes}
     with open(str(path).removesuffix(".h5") + ".json", "w") as f:
         json.dump(out, f, indent=2)

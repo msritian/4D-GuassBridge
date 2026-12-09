@@ -2,7 +2,8 @@
 usage: python scripts/export_dp.py --episodes <dir of .npz> --count M --render gs|sim [--assets <dir>] \
            --template <real converted demo .json> --out gen.h5 [--glob '*_00.npz']
 Each motion is re-simulated under pd_ee_delta_pos from reset(seed) (maniskill_h5.resimulate); motions whose
-re-simulation fails the task are dropped and the next file is taken, until M demos are written.
+re-simulation fails the task are dropped and the next file is taken, until M demos are written (--keep-failed keeps
+them: the straight-line arm of A7).
 --render sim: ManiSkill's own observation images; gs: our Gaussians render the simulated states (scene.splats.pt,
 background.pt, scene.json found under --assets, B4/B5). Episodes are taken in sorted file order.
 Mix with real demos via mani_skill.trajectory.merge_trajectory (CLAUDE.md §9).
@@ -27,6 +28,7 @@ p.add_argument("--render", choices=["gs", "sim"], required=True)
 p.add_argument("--assets", type=Path)
 p.add_argument("--template", required=True)
 p.add_argument("--out", required=True)
+p.add_argument("--keep-failed", action="store_true", help="keep motions whose re-simulation fails (straight-line arm)")
 a = p.parse_args()
 
 files = sorted(a.episodes.glob(a.glob))
@@ -51,14 +53,16 @@ for f in files:
     acts, obs, sim_ep, ok = resimulate(env, ep, fk)
     if not ok:
         failed.append(f.name)
+    if not ok and not a.keep_failed:
         print(f"{f.name}: re-simulation failed the task, dropped", flush=True)
         continue
     if a.render == "gs":
         for uid, v in render_episode(splats, scene, sim_ep, bg, fk=fk).items():
             obs["sensor_data"][uid]["rgb"] = v["rgb"].numpy()
+    sim_ep.meta["resim_success"] = ok
     items.append((sim_ep, acts, obs))
     print(f"{len(items)}/{a.count} {f.name}: {len(ep.robot_qpos) - 1} -> {len(acts)} steps", flush=True)
 assert len(items) == a.count, f"only {len(items)} of {len(files)} motions re-simulate successfully, need {a.count}"
 write_h5(a.out, items, a.template)
-tried = len(items) + len(failed)
-print(f"{len(items)} demos -> {a.out}; re-simulation", json.dumps({"tried": tried, "success": len(items) / tried}))
+tried = len(failed) + sum(it[0].meta["resim_success"] for it in items)
+print(f"{len(items)} demos -> {a.out}; re-simulation", json.dumps({"tried": tried, "success": 1 - len(failed) / tried}))

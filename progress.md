@@ -21,7 +21,7 @@ Status: todo · in progress · done · blocked
 | A4 Full datasets | Aditya | done (2026-11-21) | release `data-a4-v1`, `data_stats/*.json`, `scripts/dataset_stats.py` | 24,096 episodes, all splits within 1% of plan, replay 20/20 per task; see A4 below |
 | A5 DP baseline [S0.3] | Aditya | done (2026-12-05) | `chtc/dp_train.{sh,sub,txt}`, image `bejuzb0/gaussbridge:0.3` | PickCube, `pd_ee_delta_pos`, canonical demos: R-N = 2/5/40/80% at N = 10/25/50/100; see A5 below |
 | A6 DP exporter | Aditya | done (2026-12-07; gs arm run in A7) | `export/maniskill_h5.py`, `scripts/export_dp.py`, `tests/test_export.py`, `chtc/dp_mix.{sub,txt}` | re-simulated ee-delta export: R-10/R-25 + 100 exported canonical demos = 81/83% (≈ R-100 80%); + 100 varied = 31/44%; see A6 below |
-| A7 Downstream [A5, A6, C9] | Aditya | in progress (2026-12-08): control arms done, generated arms wait for C9 | `chtc/dp_a7.txt`, `chtc/dp_gs.txt`, `chtc/dp_mix.sub` (`list=`, `render=`, `assets=`) | Gaussian images: R-10/R-25 + P-100 = 73/79% (vs 81/83% ManiSkill images); + P-300 = 98/96%; see A7 below |
+| A7 Downstream [A5, A6, C9] | Aditya | in progress (2026-12-08): control arms done; motion model, 25 real demos, seed 1: 83% (simulator images) / 58% (Gaussian images) vs planner 88% / 75%; other seeds running | `chtc/dp_a7.txt`, `chtc/dp_gs.txt`, `chtc/dp_mix.sub` (`list=`, `render=`, `assets=`) | Gaussian images: R-10/R-25 + P-100 = 73/79% (vs 81/83% ManiSkill images); + P-300 = 98/96%; see A7 below |
 | B1 Capture environments | Amogh | done (2026-11-11) | `src/gaussbridge/sim/envs.py`, `src/gaussbridge/sim/capture.py`, `geometry.backproject`, `tests/test_capture.py`, `scripts/check_lighting.py`, `results/lighting/` | reprojection agreement 99.94–99.96%; lighting confirmed (21 dB cap); see B1 below |
 | B2 Asset-mode captures | Amogh | done (2026-11-11) | `sim/capture.py` (`random_configs`, `apply_config`, `capture_configs`, `view_valid`, save/load), `scripts/capture_assets.py`, `tests/test_configs.py`, `results/b2/` | every visual robot link in ≥ 67 training views (need 20); see B2 below |
 | B3 PartSplats + composition | Amogh | done (2026-11-12) | `src/gaussbridge/gs/{splats,raster,render}.py`, `geometry.viewmat_to_campos`, `tests/test_splats.py`, `scripts/check_splats_capture.py`, `results/b3/` | dense rasteriser vs gsplat 2.3e-6; part+camera rotation invariance 2e-5; lit colour model built; see B3 below |
@@ -531,6 +531,8 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
 | R-25 + P-100, ManiSkill images (A6) | 88% | 90% | 71% | 83.0 ± 10.4% |
 | R-25 + P-100, **Gaussian images** | 75% | 81% | 81% | **79.0 ± 3.5%** |
 | R-25 + P-300, ManiSkill images | 96% | 96% | 97% | **96.3 ± 0.6%** |
+| R-10 + SL-100 (straight line) | 2% | 1% | 1% | 1.3 ± 0.6% |
+| R-25 + SL-100 (straight line) | 1% | 2% | 2% | 1.7 ± 0.6% |
 | R-50 (A5) | 45% | 54% | 22% | 40.3 ± 16.5% |
 | R-50 + P-100, ManiSkill images | 93% | 95% | 92% | **93.3 ± 1.5%** |
 | R-50 + V-100 (varied), ManiSkill images | 53% | 63% | 42% | **52.7 ± 10.5%** |
@@ -543,8 +545,62 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   generated-motion arm (R-N + G-M) can approach.
 * **Varied motions still help less at N = 50** (+12 points vs +53 for canonical), as in A6 at N = 10/25.
 * Rendering inside the DP job worked on CHTC (`1/100 31000_00.npz: 82 -> 82 steps`, no errors); jobs took ~63 min.
-* Not done: arms with generated motions (G-M, filtered, sim-rendered), straight-line (needs an exporter option to
-  keep motions whose re-simulation fails) — wait for C9.
+* Figure: `results/a7/success_vs_n.png` (`scripts/plot_a7.py`, numbers copied from this table).
+* **Straight-line arm (done, 2026-12-08, cluster 9321612): no help, as expected** (1.3 / 1.7% vs R-N 1.7 / 4.7%). R-10 / R-25 + 100 straight-line motions (SL-100) between
+  the same starts and ends as P-100 (`scripts/make_straight.py`: full goal, joints linear, gripper closes half way, cube
+  never carried; same duration), shipped as `dp_inputs/PickCube-v1_episodes_straight.tar`. They all fail the task
+  (local check 0/5), so the exporter keeps them with `--keep-failed` (`KEEP_FAILED=1`, `keep_failed=1` in
+  `dp_mix.sub`; the json marks them `success: false`). Expect ≤ R-N: bad motions must not help.
+* **Gaussian images at N = 50 (partly done, cluster 9322616, `chtc/dp_gs50.txt`):** seed 1 = **89%** (vs 93% with
+  ManiSkill images, same seed). Seeds 2–3 are **on hold** (`condor_hold`, 2026-12-08 20:12) so the motion-model runs go
+  first; DP cannot resume, so they restart from scratch when released (`condor_release 9322616`).
+* **Generated-motion arms (running, 2026-12-08):** C9's `gen_pick_v2` (Shivam: model `pick_v2`, object-only goal,
+  32 samples per start, no collision guidance `--lam 0`, 4 kept per start by medoid; 1,192 motions over the 298 starts of
+  `policy_canon_new`, 60% of samples accepted) copied to `dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar`. Arm = the
+  rank-0 motion (`*_00.npz`) of the first 100 starts, i.e. the same starts as P-100. Local check: 30/30 re-simulate
+  successfully under `pd_ee_delta_pos`; 103–164 steps (planner demos 70–124). The exporter's physics filter is
+  therefore the "filtered" arm too. ManiSkill images: `list=chtc/dp_gm_sim.txt` (cluster 9323631, tag G100sim);
+  Gaussian images: `list=chtc/dp_gm_gs.txt render=gs assets=…` (cluster 9323632, tag G100gs).
+
+### A7 — first results with the motion model (2026-12-08, one seed so far)
+
+**What was tested.** Does adding motions made by our learned motion model (Shivam's `pick_v2`) help a robot policy
+learn PickCube, compared with adding the same number of motions from the ManiSkill motion planner? Everything except
+the source of the 100 added motions is identical: the same 25 real demos (planner demos at seeds 30000–30024), the
+same 100 new start positions (seeds 31000–31099; the model only gets each start and the cube's goal, never the
+planner's motion), the same Diffusion Policy training (30k iterations, training seed 1) and the same evaluation (100
+episodes every 5k iterations, best score reported). Every added motion is replayed in the ManiSkill simulator first, so
+the policy learns from physically valid states; 100 of 101 generated motions passed (start 31096 failed and was
+replaced by 31100). "Images" says who drew the camera images the policy trains on: the ManiSkill simulator, or our
+Gaussian-splat renderer (B5).
+
+| Added to the 25 real demos | ManiSkill images | Our Gaussian renderer |
+|---|---|---|
+| nothing (baseline) | 5% | — |
+| + 100 straight-line motions (bad motions: control) | 1% | — |
+| + 100 varied planner demos (the kind of data the model was trained on) | 53% | not run |
+| **+ 100 motions from the motion model** | **83%** | **58%** |
+| + 100 planner demos in one consistent style (best case) | 88% | 75% |
+| reference: 100 real demos, nothing added | 81% (mean 79.7%) | — |
+
+**Readings (seed 1 only; seeds 2–3 queued):**
+* **The generated motions help nearly as much as the planner's.** With the same simulator images: 83% vs 88%, up from
+  5% with the real demos alone, and above the 53% of the varied planner data the model learned from. 25 real demos +
+  100 generated motions also matches 100 real demos (81%).
+* **Our Gaussian images cost more with the model's motions:** 83 → 58% (25 points) vs 88 → 75% (13 points) for the
+  planner demos. Unexplained so far. A guess to check: the model grasps the cube ~22° off its faces, so the cube twists
+  in the gripper, where Gaussian renders may differ most from the simulator. Could also be seed noise.
+* The Gaussian-image run was still improving at the end of training (5 → 41 → 51 → 53 → 58 → 58%); the
+  simulator-image run peaked at 15–20k iterations (0 → 4 → 56 → 77 → 83 → 81 → 70%).
+
+**How the model's motions differ from the planner's** (same 100 starts, median [10th, 90th percentile]; script in the
+session scratchpad, not committed): duration 6.8 s [5.9, 8.1] vs 4.7 s [4.2, 5.3]; gripper path 0.48 vs 0.42 m; lift
+height 17 vs 15 cm; one gripper close in both (no chattering); grasp angle vs the cube's faces 22° [5°, 39°] vs 0°;
+gripper jerk 123 vs 8 m²/s⁶ (the model's paths are shakier; the simulator's controller smooths part of it).
+
+**Queue (2026-12-08 22:50):** the 10 remaining motion-model runs (10 real demos × seeds 1–3 and 25 real demos × seeds
+2–3, both image sources), Gaussian-image runs first (`condor_prio`). About 70 min each, one at a time: last result
+~tomorrow 09:30. Job outputs: `data/a7/runs/dp_canon_pick_G100{gs,sim}_pd_ee_delta_pos_R25_s1.tar`.
 
 ## A6 — DP exporter for generated demos (done, 2026-12-07)
 
