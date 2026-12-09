@@ -1160,8 +1160,8 @@ Outputs `gen4d_runs/<task>_<episode>_<mode>_<run>.tar`.
 
 ### Results (2026-12-08, CHTC cluster 9323596, commit 6208cd7): first generated 4D trajectories
 6 test episodes, world from start + end only (robot from the asset), object goal, 32 samples → filters → 8 kept by
-farthest-point. Small outputs in `results/gen4d/<task>_<ep>_scene_<run>/` (summary, sampler report, labels, scene
-scores, path figure); the full tars (4D bundles, grid videos) are in `data/chtc/gen4d_runs/` (not in git).
+farthest-point. Small outputs in `results/gen4d/<task>_<ep>_scene_<run>/` (grid video, start/end snapshots, path
+figure, summary, sampler report, labels, scene scores; index in `results/gen4d/README.md`); the full tars (4D bundles, grid videos) are in `data/chtc/gen4d_runs/` (not in git).
 
 | episode | accepted / 32 | APD (cm) | start, object end err | TCP end vs ref (mm) | duration (s), ref | jerk median | world PSNR base / hand (dB) | object tracks on part strict / 1 px (base; hand) | flow vs zero, moving px (base; hand) |
 |---|---|---|---|---|---|---|---|---|---|
