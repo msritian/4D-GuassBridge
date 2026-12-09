@@ -90,7 +90,7 @@ def main():
     meta = {"task": args.task, "env_id": E.CAPTURE_ENV[args.task], "robot_uid": E.DEFAULT_ROBOT[args.task],
             "seed": args.seed, "n_train": args.n_train, "n_heldout": args.n_heldout, "git": git_commit(),
             "created": datetime.datetime.now().isoformat(timespec="seconds"),
-            "rings": [vars(r) | {"target": list(r.target), "elevations_deg": list(r.elevations_deg)} for r in E.RINGS]}
+            "rings": E.rings_meta()}
     save_captures(out, cap, meta)
 
     counts = view_counts(cap)

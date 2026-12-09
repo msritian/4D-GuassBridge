@@ -1,0 +1,31 @@
+# Start + end -> 4D trajectories for test episodes (chtc/gen4d.sh), one GPU job per line of chtc/gen4d.txt:
+#   <task> <episode> <asset|scene> <motion run name|none> <checkpoint file> [scripts/sample.py args]
+# On the submit node (needs recon_runs/<task>_prune_reset.tar from chtc/recon.sub):
+#   mkdir -p motion_runs gen4d_runs logs && tar -czf motion_runs/none.tar.gz -T /dev/null
+#   for r in pick_v2 stack_v2; do        # C4 final models: ship only final_ema.pt, not the 2.8 GB run tar
+#     tar -xzf /staging/s/smittal39/gb/runs/$r.tar.gz $r/final_ema.pt && tar -czf motion_runs/$r.tar.gz $r && rm -r $r
+#   done
+#   git archive -o chtc/code.tar HEAD && condor_submit chtc/gen4d.sub
+# ~25-40 min per job in scene mode (one 30k-iteration reconstruction), ~5-10 min in asset mode.
+universe                = container
+container_image         = docker://bejuzb0/gaussbridge:0.3
+executable              = chtc/run.sh
+arguments               = out.tar bash code/chtc/gen4d.sh $(task) $(episode) $(mode) $(run) $(ckpt) $(extra)
+transfer_input_files    = chtc/code.tar, recon_runs/$(task)_prune_reset.tar, motion_runs/$(run).tar.gz, https://github.com/msritian/4D-GuassBridge/releases/download/data-a4-v1/$(task)_episodes_test.tar
+should_transfer_files   = YES
+when_to_transfer_output = ON_EXIT
+transfer_output_files   = out.tar
+transfer_output_remaps  = "out.tar = gen4d_runs/$(task)_$(episode)_$(mode)_$(run).tar"
+request_gpus            = 1
++WantGPULab             = true
++GPUJobLength           = "short"
+gpus_minimum_capability = 8.0
+gpus_maximum_capability = 9.0
+gpus_minimum_memory     = 16000M
+request_cpus            = 4
+request_memory          = 24GB
+request_disk            = 10GB
+log                     = logs/gen4d_$(Cluster).log
+output                  = logs/gen4d_$(Cluster).$(Process).out
+error                   = logs/gen4d_$(Cluster).$(Process).err
+queue task, episode, mode, run, ckpt, extra from chtc/gen4d.txt

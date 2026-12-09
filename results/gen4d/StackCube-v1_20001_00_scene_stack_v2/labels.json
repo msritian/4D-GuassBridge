@@ -1,0 +1,64 @@
+{
+ "task": "StackCube-v1",
+ "episode": "20001_00",
+ "frames": 218,
+ "world": "out/scene/StackCube-v1_20001_00_robot",
+ "cameras": {
+  "base_camera": {
+   "tracks": {
+    "object": {
+     "visible_points": 5232,
+     "visible_frac": 0.188,
+     "on_part": 0.7626,
+     "on_part_1px": 1.0
+    },
+    "robot": {
+     "visible_points": 24445,
+     "visible_frac": 0.146,
+     "on_part": 0.9019,
+     "on_part_1px": 0.9997
+    }
+   },
+   "flow": {
+    "all": {
+     "pixels": 2713864,
+     "err_flow": 0.837,
+     "err_zero": 0.939
+    },
+    "moving": {
+     "pixels": 98662,
+     "err_flow": 10.425,
+     "err_zero": 15.89
+    }
+   }
+  },
+  "hand_camera": {
+   "tracks": {
+    "object": {
+     "visible_points": 8997,
+     "visible_frac": 0.322,
+     "on_part": 0.9574,
+     "on_part_1px": 1.0
+    },
+    "robot": {
+     "visible_points": 6557,
+     "visible_frac": 0.039,
+     "on_part": 0.9846,
+     "on_part_1px": 0.9851
+    }
+   },
+   "flow": {
+    "all": {
+     "pixels": 3502701,
+     "err_flow": 3.999,
+     "err_zero": 7.956
+    },
+    "moving": {
+     "pixels": 2233247,
+     "err_flow": 5.055,
+     "err_zero": 11.248
+    }
+   }
+  }
+ }
+}

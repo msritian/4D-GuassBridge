@@ -1,0 +1,6 @@
+PickCube-v1 20000_00 scene pick_v2 final_ema.pt
+PickCube-v1 20001_00 scene pick_v2 final_ema.pt
+PickCube-v1 20002_00 scene pick_v2 final_ema.pt
+StackCube-v1 20000_00 scene stack_v2 final_ema.pt
+StackCube-v1 20001_00 scene stack_v2 final_ema.pt
+StackCube-v1 20002_00 scene stack_v2 final_ema.pt

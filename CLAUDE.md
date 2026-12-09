@@ -529,6 +529,12 @@ Uses:
 2. **Scene mode (the real use case):** only the START and END captures of one episode (2 configurations). Used to
    evaluate how good a reconstruction from two snapshots is. Option: merge the pre-built robot asset (a robot is a
    known, fixed asset in practice) and reconstruct only background + objects.
+   **As built (B7, 2026-12-08):** `scripts/scene_mode.py`: captures = the episode's first and last state from every
+   capture camera (`sim.capture.episode_configs`); variants `robot` (`reconstruct(cap, fixed=<asset robot links>)`:
+   fixed parts rendered but never optimised/densified/reset) and `full`; evaluated over the whole episode vs ManiSkill.
+   **Measured (40 CHTC jobs, 2026-12-08, progress.md B7):** `robot` matches the asset model (base 29.18 / 28.23 dB
+   Pick / Stack, hand 25.42 vs asset 29.23 / 28.26 / 25.06); `full` is +0.6–0.8 dB on base but over-fits the 2 seen
+   states; weakest pixels: objects' hidden faces and the hand camera close to the table.
 3. **Real captures (stretch):** objects-only tabletop, phone walk-around before/after; SAM 2/3 masks; VGGT or COLMAP
    poses (mask moving objects); AprilTag for metric scale and table frame; end poses via ICP on Gaussian centres +
    photometric `refine_poses`.
@@ -568,6 +574,7 @@ the static background poses and the policy cameras, so rendering needs no ManiSk
 `sim.capture.sim_render_episode`; evaluation `scripts/eval_render.py` / `chtc/eval_render.sub`.
 Measured (20 test episodes, 2026-12-06): base_camera 29.2 dB (PickCube) / 28.3 dB (StackCube), hand 25.1 dB; ~90% of
 the error is on robot edges and the robot's interior (progress.md B5); 15–19 ms per 128² frame on an A100.
+**As built (B6, 2026-12-08):** `render_episode(..., flow=True)` adds `flow` (px, t→t+1, camera motion included), `scene_flow` (m) and `valid` (alpha > 0.5); tracks via `track_points` (rendered surface points of moving parts) + `episode_tracks` (3D, 2D, visibility with a 1 cm depth test); novel views `orbit_cameras`. `scripts/render_4d.py` renders a reference + generated Episodes into 4D bundles; `scripts/eval_labels.py` checks labels vs ManiSkill; `chtc/gen4d.sh` runs world (B7) → `sample.py` (C6) → 4D → label check. Object tracks land on their part within 1 px 100% (strict pixel 90–99%: 128² resolution), flow beats zero flow by 32–52% on moving pixels.
 
 ### 7.4 Validation of the representation
 On held-out configurations and on planner trajectories (where ManiSkill can render ground truth via

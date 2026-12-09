@@ -269,32 +269,63 @@ def remove(params, optimizers, state, mask):
 
 
 @torch.no_grad()
-def reset_opacities(params, optimizers, value):
-    """Clamp every opacity to at most `value` and clear its Adam moments (3DGS opacity reset)."""
+def reset_opacities(params, optimizers, value, mask=None):
+    """Clamp opacities to at most `value` and clear their Adam moments (3DGS opacity reset); only the Gaussians in
+    `mask` [N] bool if given (frozen parts keep theirs)."""
     old = params["opacities"]
-    new = nn.Parameter(old.clamp_max(math.log(value / (1 - value))), requires_grad=True)
+    clamped = old.clamp_max(math.log(value / (1 - value)))
+    new = nn.Parameter(clamped if mask is None else torch.where(mask, clamped, old), requires_grad=True)
     params["opacities"] = new
     opt = optimizers["opacities"]
     st = opt.state.pop(old, {})
     for k, v in list(st.items()):
         if k != "step" and torch.is_tensor(v):
-            st[k] = torch.zeros_like(v)
+            st[k] = torch.zeros_like(v) if mask is None else torch.where(mask, torch.zeros_like(v), v)
     opt.param_groups[0]["params"] = [new]
     opt.state[new] = st
 
 
-def init_splats(views, cap, cfg, device):
+def init_splats(views, cap, cfg, device, fixed=None):
     """Initial PartSplats and the per-part bounds (`part_bounds` with cfg.bounds_margin, or None if disabled).
     The bounds come from the same back-projected depth points: every part's real surface lies inside them, so a
-    Gaussian that leaves them (e.g. a table Gaussian floating 5 cm above the table top) is an artefact."""
+    Gaussian that leaves them (e.g. a table Gaussian floating 5 cm above the table top) is an artefact.
+    fixed: PartSplats whose parts are taken as given (e.g. the robot links of an asset model, B7): those parts get
+    no points from the captures and are merged in unchanged (unbounded box)."""
     part_T = cap["part_T"].float().to(device)
     pts, cols, nrm, Rs, pids = gather_points(views, part_T, cfg.max_pixels_per_view_part, cfg.max_points, cfg.seed)
-    meta = {"task": cap.get("meta", {}).get("task"), "source": "B4 recon"}
+    if fixed is not None:
+        keep = ~torch.isin(pids, fixed_part_ids(cap, fixed).to(pids.device))
+        pts, cols, nrm, Rs, pids = pts[keep], cols[keep], nrm[keep], Rs[keep], pids[keep]
+    meta = {"task": cap.get("meta", {}).get("task"), "source": "B4 recon" if fixed is None else "B7 scene mode"}
     splats = init_from_points(pts, cols, pids, cap["part_names"], cap["part_kinds"], sh_degree=cfg.sh_degree,
                               color_mode=cfg.color_mode, normals=nrm if cfg.color_mode == "lit" else None,
                               point_R=Rs, init_opacity=cfg.init_opacity, scale_clamp=cfg.scale_clamp, meta=meta)
+    if fixed is not None:
+        splats = type(splats).merge(splats, fixed.to(device))  # part order = cap["part_names"] (splats come first)
+        splats.meta.update(meta)
     bounds = part_bounds(pts, pids, len(cap["part_names"]), cfg.bounds_margin) if cfg.bounds_margin > 0 else None
     return splats, bounds
+
+
+def fixed_part_ids(cap, fixed):
+    """Indices (in cap["part_names"]) of the parts of `fixed` that have Gaussians."""
+    names = [n for n, c in fixed.counts().items() if c > 0]
+    missing = [n for n in names if n not in cap["part_names"]]
+    if missing:
+        raise KeyError(f"fixed parts not in the captures: {missing}")
+    return torch.tensor([cap["part_names"].index(n) for n in names], dtype=torch.long)
+
+
+@torch.no_grad()
+def freeze_grads(params, meta, frozen):
+    """Zero the gradients of the frozen Gaussians [N] bool: Adam (zero moments) leaves them unchanged and the
+    densification strategy, which reads meta["means2d"].grad, never splits, clones or grows them."""
+    for v in params.values():
+        if v.grad is not None:
+            v.grad[frozen] = 0
+    m2d = meta.get("means2d") if meta is not None else None
+    if torch.is_tensor(m2d) and m2d.grad is not None:
+        m2d.grad[..., frozen, :] = 0
 
 
 def background_colour(views):
@@ -387,9 +418,13 @@ def make_optimizers(splats, cfg):
     return {k: torch.optim.Adam([p], lr=lrs[k], eps=1e-15) for k, p in splats.params.items() if p.requires_grad}
 
 
-def reconstruct(cap, cfg=None, device="cuda", log=print):
+def reconstruct(cap, cfg=None, device="cuda", log=print, fixed=None):
     """Optimise PartSplats + EnvMap on the training configurations of `cap`. Returns (splats, env, info) with
-    info = {"history": [...], "pose_refiner": PoseRefiner or None, "seconds": float, "num_views": int}."""
+    info = {"history": [...], "pose_refiner": PoseRefiner or None, "seconds": float, "num_views": int}.
+    fixed: PartSplats of parts that are known and kept as they are (B7: the robot links of the asset model while the
+    background and objects are reconstructed from two snapshots); they are rendered (occlusion, shading of the
+    loss) but never optimised, densified, reset or bounds-pruned. gsplat's own opacity/size pruning may drop a few
+    (nearly transparent) ones during training (info["fixed_pruned"]); the returned splats hold `fixed` exactly."""
     cfg = cfg or ReconConfig()
     torch.manual_seed(cfg.seed)
     rng = random.Random(cfg.seed)
@@ -397,7 +432,9 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
     views = prepare_views(cap, train, device, cfg.ground_radius, cfg.ground_center)
     if not views:
         raise ValueError("no valid training views")
-    splats, bounds = init_splats(views, cap, cfg, device)
+    splats, bounds = init_splats(views, cap, cfg, device, fixed)
+    fixed_ids = fixed_part_ids(cap, fixed).to(device) if fixed is not None else None
+    n_fixed0 = int(torch.isin(splats.part_id, fixed_ids).sum()) if fixed_ids is not None else 0
     env = EnvMap(init_rgb=background_colour(views)).to(device)
     part_T_all = cap["part_T"].float().to(device)
     log(f"init: {len(splats)} Gaussians from {len(views)} views of configs {train}; {splats.counts()}")
@@ -441,6 +478,9 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
             strategy.step_pre_backward(splats.params, opts, sstate, step, out["meta"])
         loss, terms = recon_losses(out, v, cfg)
         loss.backward()
+        frozen = torch.isin(splats.part_id, fixed_ids) if fixed_ids is not None else None
+        if frozen is not None:
+            freeze_grads(splats.params, out["meta"], frozen)
         for o in list(opts.values()) + extra:
             o.step()
             o.zero_grad(set_to_none=True)
@@ -454,7 +494,8 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
                 pruned += int(out_mask.sum())
         if (cfg.opacity_reset and strategy is not None and (step + 1) % cfg.reset_every == 0
                 and step + 1 < cfg.refine_stop):
-            reset_opacities(splats.params, opts, cfg.opacity_reset_value)
+            reset_opacities(splats.params, opts, cfg.opacity_reset_value,
+                            None if fixed_ids is None else ~torch.isin(splats.part_id, fixed_ids))
         for k, val in {"loss": loss, **terms}.items():
             acc[k] = acc.get(k, 0.0) + float(val)
         acc["psnr"] = acc.get("psnr", 0.0) + psnr(out["rgb"][0].detach().clamp(0, 1), v.rgb.float() / 255.0)
@@ -467,6 +508,14 @@ def reconstruct(cap, cfg=None, device="cuda", log=print):
             acc = {}
     info = {"history": history, "pose_refiner": refiner, "seconds": time.time() - t0, "num_views": len(views),
             "train_configs": train, "pruned_out_of_bounds": pruned}
+    if fixed_ids is not None:
+        # frozen Gaussians never change, but gsplat's opacity/size pruning may have dropped a few (nearly transparent)
+        # ones: put the fixed parts back exactly as given
+        frozen = torch.isin(splats.part_id, fixed_ids)
+        info["fixed_pruned"] = n_fixed0 - int(frozen.sum())
+        rest = type(splats)({k: v.detach()[~frozen] for k, v in splats.params.items()}, **splats._config())
+        rest.lights.load_state_dict(splats.lights.state_dict())
+        splats = type(splats).merge(rest, fixed.to(device))
     return splats, env, info
 
 

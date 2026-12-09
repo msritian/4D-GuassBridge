@@ -1,0 +1,54 @@
+{
+ "args": {
+  "ckpt": "run/pick_v2/final_ema.pt",
+  "episodes": "eps/test",
+  "glob": "20001_00.npz",
+  "count": "None",
+  "out": "out/gen",
+  "goal": "objects",
+  "samples": "32",
+  "keep": "8",
+  "select": "farthest",
+  "lam": "0.0",
+  "steps": "40",
+  "jerk_max": "None",
+  "no_filter": "False",
+  "seed": "0",
+  "device": "cuda"
+ },
+ "totals": {
+  "starts": 1,
+  "samples": 32,
+  "starts_without_pick": 0,
+  "accept_rate": 0.65625,
+  "seconds": 1.0,
+  "pass_rate_projection": 0.65625,
+  "pass_rate_penetration": 1.0,
+  "pass_rate_joint_limits": 1.0,
+  "pass_rate_jerk": 1.0
+ },
+ "starts": [
+  {
+   "seed": 20001,
+   "file": "20001_00.npz",
+   "accepted": 21,
+   "chosen": [
+    16,
+    17,
+    26,
+    8,
+    19,
+    18,
+    14,
+    20
+   ],
+   "pass_projection": 21,
+   "pass_penetration": 32,
+   "pass_joint_limits": 32,
+   "pass_jerk": 32,
+   "jerk_median": 129.90589083059808,
+   "pen_mm_median": 0.6539560854434967,
+   "ade_to_cond_cm": 3.6393284797668457
+  }
+ ]
+}

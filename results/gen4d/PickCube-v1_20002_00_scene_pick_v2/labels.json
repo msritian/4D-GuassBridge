@@ -1,0 +1,36 @@
+{
+ "task": "PickCube-v1",
+ "episode": "20002_00",
+ "frames": 143,
+ "world": "out/scene/PickCube-v1_20002_00_robot",
+ "cameras": {
+  "base_camera": {
+   "tracks": {
+    "object": {
+     "visible_points": 1673,
+     "visible_frac": 0.183,
+     "on_part": 0.8398,
+     "on_part_1px": 1.0
+    },
+    "robot": {
+     "visible_points": 9612,
+     "visible_frac": 0.095,
+     "on_part": 0.8683,
+     "on_part_1px": 0.9951
+    }
+   },
+   "flow": {
+    "all": {
+     "pixels": 1746611,
+     "err_flow": 0.759,
+     "err_zero": 0.921
+    },
+    "moving": {
+     "pixels": 87472,
+     "err_flow": 8.437,
+     "err_zero": 13.259
+    }
+   }
+  }
+ }
+}

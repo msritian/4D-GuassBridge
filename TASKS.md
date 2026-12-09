@@ -115,12 +115,12 @@ Status legend: todo · in progress · blocked · done
 - Acceptance: render 20 planner test episodes and compare with ManiSkill renders (`replay --use-env-states -o rgb`):
   PSNR/SSIM/LPIPS table (§10.2, asset mode); side-by-side video committed.
 
-### B6 Labels: flow and tracks — deps B5 — Status: todo
+### B6 Labels: flow and tracks — deps B5 — owner: Amogh — Status: done (2026-12-08; object tracks on part 100% within 1 px, flow beats zero flow 32–56% on moving pixels; plus the start + end -> 4D chain `scripts/render_4d.py`, 6 CHTC episodes), see progress.md "B6 + 4D generation"
 - Scene flow / optical flow / 3D + 2D tracks + visibility (§7.3).
 - Acceptance: tracks of cube Gaussians stay on the cube mask in > 98% visible frames; optical flow warps frame t to
   t+1 with lower photometric error than zero flow.
 
-### B7 Scene-mode reconstruction — deps B4 — Status: todo
+### B7 Scene-mode reconstruction — deps B4 — owner: Amogh — Status: done (2026-12-08; 20 episodes per task, robot-from-asset variant 29.18 / 28.23 dB base, 25.42 hand vs asset 29.23 / 28.26 / 25.06), see progress.md B7
 - Start + end captures only (2 configs) for 20 test episodes; variant with merged robot asset.
 - Acceptance: §10.2 table rows for scene mode; failure cases documented (hidden faces, floaters).
 
