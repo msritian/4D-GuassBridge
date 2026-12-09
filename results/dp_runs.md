@@ -136,7 +136,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | nothing | simulator | 45% | 54% | 22% | 40.3 ± 16.5% |
 | + 100 planner demos, varied | simulator | 53% | 63% | 42% | 52.7 ± 10.5% |
 | + 100 planner demos, consistent | simulator | 93% | 95% | 92% | **93.3 ± 1.5%** |
-| + 100 planner demos, consistent | **Gaussian** | 89% | queued | queued | — |
+| + 100 planner demos, consistent | **Gaussian** | 89% | 82% | running | — |
 
 ### 100 real demos (reference)
 
@@ -165,8 +165,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 ## Still running or on hold (CHTC, 2026-12-09 01:10)
 
 * Motion-model motions: all 12 runs done (2026-12-09 01:50).
-* Consistent planner demos with Gaussian images at 50 real demos, seeds 2–3: released 2026-12-09 01:15, running
-  (~02:35).
+* Consistent planner demos with Gaussian images at 50 real demos, seed 3: running (~02:35).
 
 ## Where things are
 
