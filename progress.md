@@ -602,6 +602,14 @@ gripper jerk 123 vs 8 m²/s⁶ (the model's paths are shakier; the simulator's c
 2–3, both image sources), Gaussian-image runs first (`condor_prio`). About 70 min each, one at a time: last result
 ~tomorrow 09:30. Job outputs: `data/a7/runs/dp_canon_pick_G100{gs,sim}_pd_ee_delta_pos_R25_s1.tar`.
 
+**Update 2026-12-09 01:10.** Marking the queued jobs resumable (`condor_qedit <cluster> is_resumable true`) let them use
+backfill GPUs: 3 finished together and the last 6 now run at once (~02:30). New results (best eval, evals every 5k):
+* 25 real demos, Gaussian images: seed 2 **74%** (1, 3, 54, 74, 64, 64, 62), seed 3 **51%** (0, 5, 33, 50, 51, 40, 42)
+  → seeds 1–3 = 58 / 74 / 51% = **61.0 ± 11.8%** (consistent planner demos, same images: 79.0 ± 3.5%).
+* 10 real demos, simulator images: seed 1 **81%** (0, 8, 81, 81, 80, 74, 78), vs 88% for consistent planner demos.
+* Re-simulation kept 100 of 101 generated motions in every run (start 31096 fails).
+Full tables: `results/dp_runs.md`.
+
 ## A6 — DP exporter for generated demos (done, 2026-12-07)
 
 **What:** `scripts/export_dp.py` turns Episodes (planner demos now, motion-model samples later) into a DP demo file:
