@@ -40,7 +40,7 @@ def flow_to_rgb(flow, valid, max_mag=None):
 def label_to_rgb(label, names):
     """Part label image -> colours: robot links in greys/blues, cubes in their own colours, table tan."""
     pal = {}
-    links = [n for n in names if n.startswith("panda") or n.startswith("camera")]
+    links = [n for n in names if n.startswith(("panda", "camera"))]
     cmap = plt.get_cmap("tab20")
     for k, n in enumerate(links):
         pal[n] = cmap(k % 20)[:3]
@@ -56,7 +56,7 @@ def teaser():
     import json
     cols = N_T + 3
     fig, axes = plt.subplots(len(SAMPLES), cols, figsize=(6.9, 6.9 * len(SAMPLES) / cols * 1.07),
-                             gridspec_kw=dict(wspace=0.03, hspace=0.04, width_ratios=[1] * N_T + [1] * 3))
+                             gridspec_kw={"wspace": 0.03, "hspace": 0.04, "width_ratios": [1] * N_T + [1] * 3})
     for r, s in enumerate(SAMPLES):
         z = np.load(RUN / f"gen_20000_0{s}.4d.npz")
         names = json.loads(str(z["part_names"]))
@@ -67,7 +67,7 @@ def teaser():
             if r == 0:
                 axes[r, c].set_title("start" if c == 0 else ("end" if c == N_T - 1 else f"t = {t / (T - 1):.1f}"),
                                      fontsize=7, pad=2)
-        t = int(round(T_LABEL * (T - 1)))
+        t = round(T_LABEL * (T - 1))
         valid = z[f"{CAM}.valid"][t]
         depth = z[f"{CAM}.depth"][t].astype(np.float32)
         axes[r, N_T].imshow(np.where(valid, depth, np.nan), cmap="viridis")
