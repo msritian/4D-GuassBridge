@@ -113,8 +113,8 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | + 100 planner demos, consistent | simulator | 88% | 91% | 65% | 81.3 ± 14.2% |
 | + 100 planner demos, consistent | **Gaussian** | 75% | 70% | 74% | 73.0 ± 2.6% |
 | + 300 planner demos, consistent | simulator | 98% | 97% | 99% | **98.0 ± 1.0%** |
-| + 100 motion-model motions | **Gaussian** | running | queued | queued | — |
-| + 100 motion-model motions | simulator | queued | queued | queued | — |
+| + 100 motion-model motions | **Gaussian** | 36% | 54% | 39% | 43.0 ± 9.6% |
+| **+ 100 motion-model motions** | simulator | 81% | 84% | 81% | **82.0 ± 1.7%** |
 
 ### 25 real demos
 
@@ -126,8 +126,8 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | + 100 planner demos, consistent | simulator | 88% | 90% | 71% | 83.0 ± 10.4% |
 | + 100 planner demos, consistent | **Gaussian** | 75% | 81% | 81% | 79.0 ± 3.5% |
 | + 300 planner demos, consistent | simulator | 96% | 96% | 97% | **96.3 ± 0.6%** |
-| **+ 100 motion-model motions** | simulator | **83%** | queued | queued | — |
-| **+ 100 motion-model motions** | **Gaussian** | **58%** | queued | queued | — |
+| **+ 100 motion-model motions** | simulator | 83% | 90% | 73% | **82.0 ± 8.5%** |
+| **+ 100 motion-model motions** | **Gaussian** | 58% | 74% | 51% | **61.0 ± 11.8%** |
 
 ### 50 real demos
 
@@ -136,7 +136,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 | nothing | simulator | 45% | 54% | 22% | 40.3 ± 16.5% |
 | + 100 planner demos, varied | simulator | 53% | 63% | 42% | 52.7 ± 10.5% |
 | + 100 planner demos, consistent | simulator | 93% | 95% | 92% | **93.3 ± 1.5%** |
-| + 100 planner demos, consistent | **Gaussian** | 89% | on hold | on hold | — |
+| + 100 planner demos, consistent | **Gaussian** | 89% | 82% | 86% | 85.7 ± 3.5% |
 
 ### 100 real demos (reference)
 
@@ -148,10 +148,13 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 
 1. **Good added motions help a lot.** 100 consistent planner demos take 10 real demos from 2% to 81%; 300 reach
    96–98%, above 100 real demos alone (80%).
-2. **The motion model's motions help nearly as much as the planner's** (25 real demos, seed 1, simulator images: 83%
-   vs 88%), far above real demos alone (5%) and above the varied planner data the model learned from (53%).
-3. **Our Gaussian images cost a few points with planner demos** (4–8 points at 10/25 real demos, 4 at 50 on seed 1),
-   **but 25 points with the motion model's motions** (83 → 58%, one seed). Not yet explained.
+2. **The motion model's motions help as much as the planner's.** With simulator images, over 3 seeds: 82.0 ± 1.7%
+   vs 81.3 ± 14.2% for consistent planner demos at 10 real demos, 82.0 ± 8.5% vs 83.0 ± 10.4% at 25. That is up
+   from 1.7% / 4.7% with the real demos alone, far above the varied planner data the model learned from (31.0% /
+   43.7%), and level with 100 real demos alone (79.7%).
+3. **Our Gaussian images cost a few points with planner demos** (4–8 points at 10/25/50 real demos, 3 seeds each),
+   **but more with the motion model's motions**: over 3 seeds, 43.0 ± 9.6% at 10 real demos and 61.0 ± 11.8% at 25,
+   vs 73.0% and 79.0% for consistent planner demos with the same images. Not yet explained.
 4. **Consistent motions beat varied ones** at every number of real demos: the policy learns one grasp style much
    more easily than four.
 5. **Bad motions don't help.** Straight-line motions leave success at or below the real-demos-only level, so gains
@@ -159,11 +162,9 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
 6. **The export method matters:** replaying added motions in the simulator (re-simulation) gained ~30 points over
    using the motions' own states.
 
-## Still running or on hold (CHTC, 2026-12-08)
+## Still running or on hold
 
-* Motion-model motions: 10 real demos × seeds 1–3 and 25 real demos × seeds 2–3, with Gaussian images first, then
-  simulator images (one job at a time, ~70 min each; last result ~2026-12-09 morning).
-* Consistent planner demos with Gaussian images at 50 real demos, seeds 2–3: on hold so the motion-model runs go first.
+Nothing (2026-12-09 02:31): every run in the tables above has all 3 seeds.
 
 ## Where things are
 
@@ -172,5 +173,7 @@ Our computed fields cost ~9 points; the other ~33 came from using the motion's o
   `chtc/dp_sl.txt` (straight line), `chtc/dp_gm_sim.txt` / `dp_gm_gs.txt` (motion model), `chtc/dp_check.txt`
   (StackCube checks).
 * Run outputs (training logs, checkpoints): GitHub releases `data-a6-v1` and `data-a7-v1`, and `data/a5`–`data/a7`
-  on Aditya's laptop. The motion-model runs are not in a release yet.
-* Figure (planner arms only so far): `results/a7/success_vs_n.png`.
+  on Aditya's laptop. The motion-model runs are not in a release yet
+  (`data/a7/runs/dp_canon_pick_G100{gs,sim}_*.tar`).
+* Figures (`scripts/plot_a7.py`): `results/a7/success_vs_n.png` (planner arms vs number of real demos) and
+  `results/a7/motion_model.png` (motion model vs planner, simulator vs Gaussian images, 10 and 25 real demos).

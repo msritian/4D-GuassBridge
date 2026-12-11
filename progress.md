@@ -551,9 +551,9 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   never carried; same duration), shipped as `dp_inputs/PickCube-v1_episodes_straight.tar`. They all fail the task
   (local check 0/5), so the exporter keeps them with `--keep-failed` (`KEEP_FAILED=1`, `keep_failed=1` in
   `dp_mix.sub`; the json marks them `success: false`). Expect ≤ R-N: bad motions must not help.
-* **Gaussian images at N = 50 (partly done, cluster 9322616, `chtc/dp_gs50.txt`):** seed 1 = **89%** (vs 93% with
-  ManiSkill images, same seed). Seeds 2–3 are **on hold** (`condor_hold`, 2026-12-08 20:12) so the motion-model runs go
-  first; DP cannot resume, so they restart from scratch when released (`condor_release 9322616`).
+* **Gaussian images at N = 50 (partly done, cluster 9322616, `chtc/dp_gs50.txt`):** seeds 1–3 = 89 / 82 / 86% =
+  **85.7 ± 3.5%** (vs 93.3 ± 1.5% with ManiSkill images). Seeds 2–3 were held 2026-12-08 20:12 so the motion-model
+  runs went first, released 2026-12-09 01:15 (resumable), done 02:31.
 * **Generated-motion arms (running, 2026-12-08):** C9's `gen_pick_v2` (Shivam: model `pick_v2`, object-only goal,
   32 samples per start, no collision guidance `--lam 0`, 4 kept per start by medoid; 1,192 motions over the 298 starts of
   `policy_canon_new`, 60% of samples accepted) copied to `dp_inputs/PickCube-v1_episodes_gen_pick_v2.tar`. Arm = the
@@ -562,7 +562,7 @@ Amogh's post-floater PickCube assets, 809,798 Gaussians). Run tars: `data/a7/run
   therefore the "filtered" arm too. ManiSkill images: `list=chtc/dp_gm_sim.txt` (cluster 9323631, tag G100sim);
   Gaussian images: `list=chtc/dp_gm_gs.txt render=gs assets=…` (cluster 9323632, tag G100gs).
 
-### A7 — first results with the motion model (2026-12-08, one seed so far)
+### A7 — results with the motion model (2026-12-08; all 3 seeds 2026-12-09)
 
 **What was tested.** Does adding motions made by our learned motion model (Shivam's `pick_v2`) help a robot policy
 learn PickCube, compared with adding the same number of motions from the ManiSkill motion planner? Everything except
@@ -601,6 +601,35 @@ gripper jerk 123 vs 8 m²/s⁶ (the model's paths are shakier; the simulator's c
 **Queue (2026-12-08 22:50):** the 10 remaining motion-model runs (10 real demos × seeds 1–3 and 25 real demos × seeds
 2–3, both image sources), Gaussian-image runs first (`condor_prio`). About 70 min each, one at a time: last result
 ~tomorrow 09:30. Job outputs: `data/a7/runs/dp_canon_pick_G100{gs,sim}_pd_ee_delta_pos_R25_s1.tar`.
+
+**Update 2026-12-09 01:10.** Marking the queued jobs resumable (`condor_qedit <cluster> is_resumable true`) let them use
+backfill GPUs: 3 finished together and the last 6 now run at once (~02:30). New results (best eval, evals every 5k):
+* 25 real demos, Gaussian images: seed 2 **74%** (1, 3, 54, 74, 64, 64, 62), seed 3 **51%** (0, 5, 33, 50, 51, 40, 42)
+  → seeds 1–3 = 58 / 74 / 51% = **61.0 ± 11.8%** (consistent planner demos, same images: 79.0 ± 3.5%).
+* 10 real demos, simulator images: seed 1 **81%** (0, 8, 81, 81, 80, 74, 78), vs 88% for consistent planner demos.
+* 10 real demos, Gaussian images: seed 2 **54%** (0, 14, 44, 51, 54, 54, 37), seed 3 **39%** (1, 3, 18, 27, 29, 39, 31)
+  → seeds 1–3 = 36 / 54 / 39% = **43.0 ± 9.6%** (consistent planner demos, same images: 73.0 ± 2.6%).
+* 10 real demos, simulator images: seed 2 **84%** (2, 11, 80, 84, 84, 83, 71), seed 3 **81%** (0, 4, 71, 71, 81, 60, 76)
+  → seeds 1–3 = 81 / 84 / 81% = **82.0 ± 1.7%** (consistent planner demos, same images: 81.3 ± 14.2%).
+* 25 real demos, simulator images: seed 2 **90%** (0, 9, 78, 90, 87, 88, 90), seed 3 **73%** (0, 1, 38, 69, 73, 70, 66)
+  → seeds 1–3 = 83 / 90 / 73% = **82.0 ± 8.5%** (consistent planner demos, same images: 83.0 ± 10.4%).
+
+**All 3 seeds (2026-12-09 01:50), 100 added motions, mean ± std:**
+
+| Added motions | Images | 10 real demos | 25 real demos |
+|---|---|---|---|
+| nothing | simulator | 1.7 ± 1.2% | 4.7 ± 0.6% |
+| varied planner demos (the model's training data) | simulator | 31.0 ± 5.6% | 43.7 ± 13.6% |
+| **motion model** | simulator | **82.0 ± 1.7%** | **82.0 ± 8.5%** |
+| consistent planner demos | simulator | 81.3 ± 14.2% | 83.0 ± 10.4% |
+| **motion model** | Gaussian | **43.0 ± 9.6%** | **61.0 ± 11.8%** |
+| consistent planner demos | Gaussian | 73.0 ± 2.6% | 79.0 ± 3.5% |
+
+Reading: with simulator images the generated motions are as good as the planner's demos (and match 100 real demos,
+79.7%); with our Gaussian images they lose 30 / 18 points more than the planner's demos do. That extra loss is the
+open question (cube twisting in the gripper at the model's ~22° grasp angle is the first thing to check).
+* Re-simulation kept 100 of 101 generated motions in every run (start 31096 fails).
+Full tables: `results/dp_runs.md`.
 
 ## A6 — DP exporter for generated demos (done, 2026-12-07)
 
