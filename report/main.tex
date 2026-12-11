@@ -38,8 +38,8 @@ scene could have moved in between. Each result is a full 3D world at every time 
 camera, with exact depth, part labels, optical flow and point tracks. We rebuild the scene once as 3D Gaussians split
 into rigid parts (robot links, objects, table), and train a flow-matching transformer that generates the poses of all
 moving parts over time, with the start and end held fixed. On two robot manipulation tasks in the ManiSkill simulator,
-the scene rebuilt from only the two snapshots renders at 28 to 30\,dB PSNR, every generated motion ends exactly at the
-requested object state, and the samples cover 96 to 99\% of the planner's reference motions. When added to 10 real
+the scene rebuilt from only the two snapshots renders at 28 to 30\,dB PSNR, and every generated motion ends exactly at
+the requested object state. When added to 10 real
 demonstrations, 100 of our generated motions raise a Diffusion Policy's success rate from 2\% to 82\%, as much as 100
 motion-planner demonstrations (81\%) and more than 100 real demonstrations (80\%).
 \end{abstract}
@@ -324,8 +324,8 @@ sampler with checks and selection, the metrics and baselines, and the generated 
 report and presentation.
 
 \textbf{Use of AI tools.} We used Claude Code (Anthropic) as a coding assistant to write and debug code, run and
-summarise experiments, make figures and draft text, including this report. We designed the project, checked every
-result and edited the text ourselves.
+summarise experiments, make figures and draft text, including this report. We designed the project, analysed and interpreted
+every result and edited the text ourselves.
 
 {
     \small
