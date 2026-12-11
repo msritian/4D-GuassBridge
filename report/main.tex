@@ -1,0 +1,336 @@
+% CS771 final report. CVPR 2027 author kit (camera-ready). Build: tectonic main.tex (or pdflatex + bibtex).
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage{cvpr}              % camera-ready version
+\usepackage{iftex}
+\ifXeTeX                       % tectonic / xelatex: Times-metric font (pdflatex uses cvpr.sty's times)
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold,
+    ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\fi
+
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage[pagebackref,breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+
+\def\confName{CVPR}
+\def\confYear{2027}
+
+\title{GaussBridge: Gaussian World Models for Diverse Start-to-Goal 4D Trajectory Generation\\[2pt]
+\large CS771 Final Report}
+
+\author{\begin{tabular}{ccc}
+Aditya Kumar & Amogh Dixit & Shivam Mittal\\
+{\tt\small [akumar323]} & {\tt\small [asdixit3]} & {\tt\small [smittal39]}
+\end{tabular}\\[4pt]
+University of Wisconsin--Madison}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Given images of a scene at a start time and at a later end time, we generate many different, realistic ways the
+scene could have moved in between. Each result is a full 3D world at every time step that can be rendered from any
+camera, with exact depth, part labels, optical flow and point tracks. We rebuild the scene once as 3D Gaussians split
+into rigid parts (robot links, objects, table), and train a flow-matching transformer that generates the poses of all
+moving parts over time, with the start and end held fixed. On two robot manipulation tasks in the ManiSkill simulator,
+the scene rebuilt from only the two snapshots renders at 28 to 30\,dB PSNR, and every generated motion ends exactly at
+the requested object state. When added to 10 real
+demonstrations, 100 of our generated motions raise a Diffusion Policy's success rate from 2\% to 82\%, as much as 100
+motion-planner demonstrations (81\%) and more than 100 real demonstrations (80\%).
+\end{abstract}
+
+%-------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+Robot policies and video models need large amounts of data that show how scenes change over time. Collecting such
+data in the real world is slow, and simulators need hand-built assets and a task-specific motion planner. We ask a
+simpler question: if we only see a scene before and after something happened, can we generate the many plausible
+ways it could have happened? A cube that ends up on another cube could have been grasped from different sides,
+lifted to different heights and carried along different paths. All of these are valid.
+
+\textbf{Problem.} The input is a set of camera images of a scene at a start time and at an end time. The output is
+many different trajectories between the two. Each trajectory must start and end exactly at the observed states, be
+physically plausible (no objects passing through each other, objects only move when carried) and be a complete 3D
+world at every step, so that it can be rendered from any camera with labels for free.
+
+\textbf{Approach.} GaussBridge splits the problem into appearance and motion. We rebuild the scene once as 3D
+Gaussians~\cite{kerbl2023gaussian}, one set per rigid part, each stored in its own frame. A generative model then
+produces the poses of all moving parts for every time step jointly, with the start and end fed in unchanged
+(inpainting~\cite{janner2022diffuser}). The world at step $t$ is the same Gaussians moved to the poses at $t$, so there
+is no drift and no per-frame reconstruction. Sampling many times gives many trajectories (\cref{fig:teaser}).
+
+\textbf{Contributions.}
+(1) A goal-conditioned Gaussian world model: prior Gaussian world models only predict forward in time.
+(2) A learned, stochastic motion prior conditioned on an observed start and end, in place of a motion planner that
+needs the simulator's full state and object meshes.
+(3) A part-based Gaussian representation whose shading updates as parts rotate, and dense labels from the 3D state.
+(4) A full evaluation in simulation: render quality, motion accuracy and diversity, and a downstream robot policy
+trained with our data.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/teaser.pdf}
+  \caption{\textbf{Three generated trajectories for one start and end} (StackCube test episode, wrist camera, rendered
+  from our Gaussians). All three start from the same state and place the red cube on the green one, but they grasp at
+  different times and take different paths and durations. Right: depth, part labels and optical flow rendered with
+  the same frame at $t=0.45$ (flow colour shows direction, white means no motion relative to the camera).}
+  \label{fig:teaser}
+\end{figure*}
+
+%-------------------------------------------------------------------------
+\section{Related work}
+\label{sec:related}
+
+\textbf{Gaussian world models.} ManiGaussian~\cite{lu2024manigaussian}, GWM~\cite{lu2025gwm} and
+4DGS-WAM~\cite{ma2026fourdgswam} model robot scenes with dynamic Gaussians and predict the next state from the current
+one. None of them takes a goal state as input. Act2Goal~\cite{zhou2025act2goal} conditions on a goal image but works
+in 2D video. In-2-4D~\cite{nag2025in24d} fills in 4D motion between two images, but for a single object, with one
+output and a per-instance optimisation.
+
+\textbf{Robots in Gaussian scenes.} SplatSim~\cite{qureshi2024splatsim} and RoboGSim~\cite{li2024robogsim} move
+per-link robot Gaussians with forward kinematics to render simulated robots. SplatSim moves colours with the links,
+so shading does not change with orientation. RoboSplat~\cite{yang2025robosplat} edits Gaussians to turn one
+demonstration into many, and recent work synthesises demonstrations from a single scan with a motion
+planner~\cite{wang2026singlescan, wang2026robotaligned}. MimicGen~\cite{mandlekar2023mimicgen} and
+DemoGen~\cite{xue2025demogen} transform existing demonstrations. These methods either edit a given demonstration or
+call a planner with full geometry. We instead learn a generative model that samples many valid motions between two
+observed states.
+
+\textbf{Trajectory generation.} Diffuser~\cite{janner2022diffuser} generates whole trajectories with diffusion and
+fixes the start and goal by inpainting, which we adopt. We use flow matching~\cite{lipman2023flow} with a
+DiT~\cite{peebles2023dit} backbone. Diffusion Policy~\cite{chi2023diffusion} is our downstream policy.
+
+%-------------------------------------------------------------------------
+\section{Method}
+\label{sec:method}
+
+\textbf{Setting.} We use ManiSkill~3~\cite{tao2024maniskill3} with a Franka Panda arm on two tasks: PickCube (move a
+cube to a goal point) and StackCube (place a red cube on a green one). The simulator gives true motions, images and
+physics to evaluate against. The scene state is the robot's 9 joint values and a 6-DoF pose per object.
+
+\subsection{Part-based Gaussian world}
+Every Gaussian belongs to one rigid part (a robot link, a cube or the table) and is stored in that part's own
+frame. For a part with world pose $(R_p, t_p)$, a Gaussian with mean $\mu$ and covariance $\Sigma$ is placed at
+$R_p\mu + t_p$ with covariance $R_p\Sigma R_p^\top$. Robot link poses come from forward kinematics of the joint
+values, so a new robot configuration needs no new reconstruction. We render with gsplat~\cite{ye2024gsplat}.
+
+\textbf{Lighting.} The simulator lights are fixed in the world, so a rotating cube face changes brightness by up to
+50/255 in one colour channel. Standard Gaussians store a fixed colour per view direction and cannot show this. Each
+of our Gaussians stores a base colour $a$ and a surface normal $n$ in its part frame. Its colour is
+$\left(a\,(k_0 + \sum_i e_i \max(0, (R_p n)\cdot l_i)) + c_\text{res}\right)^{1/2.2}$, with the simulator's light
+directions $l_i$, learnable strengths $e_i, k_0$ and a small view-dependent residual $c_\text{res}$.
+
+\textbf{Reconstruction.} We capture 8 random arrangements of the robot and objects from about 50 cameras (RGB, depth and
+part masks) and fit all parts with one optimiser: each training view poses all parts as in its arrangement, renders,
+and is compared with the capture (L1, SSIM, depth, part-label and mask losses, 30k steps, about 20 minutes on one GPU).
+The far ground and sky are an environment texture behind the Gaussians. Stray ``floaters'' above the table looked
+like small cubes to a policy, so we remove every Gaussian that leaves its part's observed bounding box and reset
+opacities during training. This leaves zero floater pixels in the policy camera and 40\% fewer Gaussians.
+
+\textbf{From two snapshots.} In the real use case only the start and end are observed. We rebuild the world from
+just these two states. Since the robot is a known asset, we keep its pre-built Gaussians fixed and fit only the
+table and objects.
+
+\subsection{Goal-conditioned motion model}
+\textbf{Representation.} A trajectory is resampled to $N=128$ steps. Each step has one token per entity (the robot
+and up to 3 objects) with 10 features: normalised joints and gripper for the robot, and position, 6D
+rotation~\cite{zhou2019continuity} and a ``held'' flag for objects. A separate scalar gives the log duration.
+
+\textbf{Model and training.} A transformer with 8 blocks (width 384, about 30M parameters, adaLN-Zero time
+conditioning~\cite{peebles2023dit}) attends over all $128\times4$ motion tokens and cross-attends to object shape
+tokens from a point encoder on the Gaussians. We train with flow matching~\cite{lipman2023flow}: a clean trajectory
+$x_0$ and noise $\epsilon$ are mixed as $x_\tau = (1-\tau)x_0 + \tau\epsilon$, and the network predicts
+$\epsilon - x_0$. Known entries (the start, and the end of the objects and optionally the robot) are never noised
+and are excluded from the loss. We randomly drop the end (10\%) or only the robot's end (30\%), so one model also
+handles ``object goal only'', the setting we use, where the robot's final pose is free. One model per task is trained
+for 50k steps (3 hours on one GPU). Two changes made training stable: normalising each feature by its training mean
+and standard deviation (13$\times$ lower jerk) and layer-normalising attention queries and keys.
+
+\textbf{Sampling.} We integrate 40 Euler steps from noise to data and re-impose the known start and end after each
+step, so every sample ends exactly at the requested state. Each sample is then checked: an object must stay rigidly
+attached to the gripper while held (we project it onto the gripper path and reject if its release point misses the
+end by more than 1\,cm), and samples with penetration over 5\,mm or joint-limit violations are rejected. From 32
+samples we keep $k$ by farthest-point selection (diverse set) or the medoid (most typical motion).
+
+\subsection{4D rendering and labels}
+For each generated motion we move the parts to their poses at every step and render RGB, depth and part labels from
+the policy cameras, the wrist camera (posed by forward kinematics) and new viewpoints, at 13 to 19\,ms per frame.
+Since all motion is known in 3D, scene flow, optical flow and point tracks with visibility come for free.
+
+\subsection{Training data for a robot policy}
+To train a policy, a motion must become a demonstration with actions. We drive each generated motion through the
+simulator with end-effector position control and store the simulated states and the applied actions. Motions that
+fail the task in this replay are dropped (1 of 101 for our model). Images come either from the simulator or from our
+Gaussians rendering the same states.
+
+%-------------------------------------------------------------------------
+\section{Experiments and results}
+\label{sec:exp}
+
+\textbf{Data.} A randomised motion planner solves each task many times from the same start with different grasp
+angles, approach and lift heights, detours and speeds. Training uses 1,500 (StackCube) and 1,000 (PickCube) starts
+with 8 motions each (about 20k motions). The test split has 100 starts with 16 reference motions each. All training
+and evaluation ran on the UW--Madison CHTC cluster.
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    World built from & Pick base & Stack base & Stack wrist \\
+    \midrule
+    8 arrangements (asset) & 29.2 & 28.3 & 25.1 \\
+    start + end, robot asset & 29.2 & 28.2 & 25.4 \\
+    start + end, all parts & 30.0 & 28.9 & 25.3 \\
+    \bottomrule
+  \end{tabular}
+  \caption{\textbf{Render quality} (PSNR in dB vs.\ the simulator, 20 test motions per task, all frames, $128^2$).
+  Base is the fixed policy camera, wrist is the camera on the gripper.}
+  \label{tab:render}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/render_b5.png}
+  \caption{A PickCube test frame. Left to right: simulator, our render, and their difference amplified four times,
+  which sits mostly on thin robot edges.}
+  \label{fig:render}
+\end{figure}
+
+\subsection{Render quality}
+We render 20 held-out planner motions per task with our Gaussians and compare them with the simulator's images
+(\cref{tab:render}). The policy camera reaches 29.2\,dB (SSIM 0.93, LPIPS 0.04) on PickCube and 28.3\,dB on
+StackCube, above our 28\,dB target. About 90\% of the remaining error lies on the robot, mostly on its edges, where
+the simulator's images are aliased and ours are soft (\cref{fig:render}). The wrist camera is harder (25\,dB): it sees
+the table and cubes from a few centimetres. A world rebuilt from only the start and end snapshots, with the robot
+taken from its asset, is as good as the one built from 8 arrangements. Fitting the robot to the two snapshots as well
+adds 0.6 to 0.8\,dB but over-fits them (37.5\,dB on the two seen states vs.\ 29.9\,dB in between on PickCube).
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.2pt}
+  \begin{tabular}{@{}llcccccc@{}}
+    \toprule
+    & Method & minADE$\downarrow$ & Cov$\uparrow$ & Prec$\uparrow$ & APD & TCP$\downarrow$ & Jerk$\downarrow$ \\
+    \midrule
+    \multirow{4}{*}{\rotatebox{90}{Stack}}
+    & Planner refs & 0 & 1.00 & 1.00 & 2.71 & 0.6 & 4 \\
+    & Straight line & 7.09 & 0.00 & 0.00 & 0 & 18.3 & 0 \\
+    & Forward only & 1.53 & 0.99 & 0.98 & 2.95 & 1.0 & 106 \\
+    & \textbf{Ours} & \textbf{1.49} & \textbf{0.99} & \textbf{0.98} & 2.88 & \textbf{0.8} & 104 \\
+    \midrule
+    \multirow{4}{*}{\rotatebox{90}{Pick}}
+    & Planner refs & 0 & 1.00 & 1.00 & 3.51 & 0.4 & 3 \\
+    & Straight line & 8.17 & 0.00 & 0.00 & 0 & 12.2 & 0 \\
+    & Forward only & 2.58 & 0.78 & 0.45 & 4.83 & 15.4 & 155 \\
+    & \textbf{Ours} & \textbf{1.68} & \textbf{0.96} & \textbf{0.96} & 3.50 & \textbf{1.0} & 163 \\
+    \bottomrule
+  \end{tabular}
+  \caption{\textbf{Motion quality} on the test split (100 starts, 16 references each, 32 samples, object goal only).
+  minADE: distance in cm from each reference to its closest sample. Cov / Prec: share of references with a sample
+  within 3\,cm / share of samples within 3\,cm of a reference. APD: average distance between samples (cm, diversity).
+  TCP: gripper end position error (cm) vs.\ the test episode, whose robot end is not given. Jerk in m$^2$/s$^6$.}
+  \label{tab:motion}
+\end{table}
+
+\subsection{Motion accuracy and diversity}
+For each test start we condition on the start and the objects' end only and draw 32 samples (\cref{tab:motion}). We
+compare with straight-line interpolation (reaches the end but never grasps) and with our model without the end
+(forward only). Our samples put every object exactly at its end pose, cover 96 to 99\% of the planner's references
+within 3\,cm, and 96 to 98\% of them lie close to some reference. Their spread (APD) matches the planner's own spread,
+so the samples are diverse without being noise. Without the end, the model misses the goal by 15\,cm on PickCube, whose goal is
+random, and only 45\% of its samples are near a valid motion. Penetration above 5\,mm occurs in at most 2\% of
+samples. In the sampler, 60 to 75\% of samples pass all checks, and every start keeps several. Our motions are less
+smooth than the planner's (jerk about 100 to 160 vs.\ 3 to 4). Collision guidance during sampling did not help: it
+barely reduced penetration and raised jerk 4 to 7 times, so we turned it off.
+
+\textbf{Full chain from two snapshots.} On 6 test episodes we ran the whole pipeline: capture the start and end,
+rebuild the world, sample 32 motions, keep the 8 most different, and render them (\cref{fig:teaser}). All 8 per
+episode start and end exactly, grasp, carry and place the cube, and spread as much as the planner's references (APD
+2.6 to 5.2\,cm). The rebuilt worlds render at 28.0 to 29.7\,dB. Every visible object track point lands on its part
+within 1 pixel, and our optical flow cuts the error of zero flow by 32 to 56\% on moving pixels. The whole chain takes
+20 to 30 minutes per episode, almost all of it rebuilding the world. Sampling takes 1 second.
+
+\begin{table}[t]
+  \centering
+  \small
+  \setlength{\tabcolsep}{2.6pt}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    & \multicolumn{2}{c}{Simulator images} & \multicolumn{2}{c}{Our Gaussian images} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    Added motions & 10 real & 25 real & 10 real & 25 real \\
+    \midrule
+    none & 2 {\scriptsize$\pm$1} & 5 {\scriptsize$\pm$1} & & \\
+    100 straight lines & 1 {\scriptsize$\pm$1} & 2 {\scriptsize$\pm$1} & & \\
+    100 varied planner & 31 {\scriptsize$\pm$6} & 44 {\scriptsize$\pm$14} & & \\
+    100 consistent planner & 81 {\scriptsize$\pm$14} & 83 {\scriptsize$\pm$10} & 73 {\scriptsize$\pm$3} & 79 {\scriptsize$\pm$4} \\
+    \textbf{100 ours} & \textbf{82} {\scriptsize$\pm$2} & \textbf{82} {\scriptsize$\pm$9} & 43 {\scriptsize$\pm$10} & 61 {\scriptsize$\pm$12} \\
+    \bottomrule
+  \end{tabular}
+  \caption{\textbf{Diffusion Policy success rate} (\%) on PickCube: mean and std over 3 training seeds, 100 test
+  episodes each. 100 real demonstrations alone give 80\,{\scriptsize$\pm$5}\%.}
+  \label{tab:policy}
+\end{table}
+
+\subsection{Training a robot policy with generated data}
+We train ManiSkill's image-based Diffusion Policy~\cite{chi2023diffusion} on PickCube with 10 or 25 real
+demonstrations, plus 100 added motions from new start positions (\cref{tab:policy}). Our motions come from the start
+state and the task's goal only, with no planner. We keep the medoid sample per start, which gives one consistent
+style. We first tried StackCube, but there the image-based policy stays below 12\% even with 100 of ManiSkill's own
+demonstrations, so it leaves no baseline to improve on.
+
+With simulator images, our motions take the policy from 2\% to 82\% with 10 real demonstrations. This matches 100
+planner demonstrations in one consistent style (81\%) and beats 100 real demonstrations alone (80\%), so 10 real
+demonstrations plus 100 generated ones do as well as 100 real ones. Straight-line motions do not help, so the gain comes from
+the motions and not from more data. The varied planner data that our model was trained on gives only 31 to 44\%,
+because the policy learns one grasp style far more easily than four. Medoid selection turns the model's learned
+spread into one consistent style per start.
+
+With our Gaussian images, planner motions lose only 4 to 8 points, but our motions lose 21 to 39 points. The same
+states rendered by the simulator do well, so the gap comes from how our images look on these motions. Our model
+grasps the cube about 22\textdegree{} off its faces, so the cube is often seen rotated in the gripper. Our first guess
+is that rotated cubes are the weakest part of our renders (object pixels are 16 to 20\,dB), and we have not tested
+this yet.
+
+%-------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+GaussBridge generates many valid 4D trajectories between two observed snapshots. A part-based Gaussian world with
+world-fixed lighting renders new robot and object poses at 28 to 30\,dB, also when rebuilt from only the two
+snapshots. A flow-matching model with inpainted endpoints reaches the requested end exactly and covers 96 to 99\% of
+the planner's motions. Its motions are as useful as planner demonstrations for training a robot policy, and with them 10
+real demonstrations do as well as 100. The main open problems are smoother motions, the gap with our rendered images on
+generated motions, and real captures, where start and end poses must come from photos instead of the simulator.
+
+\textbf{Code.} \href{https://github.com/msritian/4D-GuassBridge}{\texttt{github.com/msritian/4D-GuassBridge}}
+
+\textbf{Contributions.}
+\emph{Aditya Kumar} built the simulation and data side: the randomised planner and datasets, physics replay, the
+Docker image and cluster jobs, the Diffusion Policy baseline, the exporter and all policy experiments.
+\emph{Amogh Dixit} built the Gaussian side: capture setup, robot kinematics, the part-based lit Gaussians,
+reconstruction and floater removal, the renderer and labels, the two-snapshot world, and the end-to-end 4D chain.
+\emph{Shivam Mittal} built the motion model: dataset, transformer, flow-matching training and its stabilisation, the
+sampler with checks and selection, the metrics and baselines, and the generated policy data. All three wrote the
+report and presentation.
+
+\textbf{Use of AI tools.} We used Claude Code (Anthropic) as a coding assistant to write and debug code, run and
+summarise experiments, make figures and draft text, including this report. We designed the project, analysed and interpreted
+every result and edited the text ourselves.
+
+{
+    \small
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{main}
+}
+
+\end{document}

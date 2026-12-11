@@ -12,6 +12,7 @@ the asset, `scripts/scene_mode.py`) -> 32 motions from Shivam's model (`pick_v2`
 |---|---|
 | `snapshots_start_end.jpg` | the inputs: start (top row) and end (bottom row) from the policy camera(s), 5 wide-ring and 1 close-ring views (re-rendered on a laptop; identical states and cameras) |
 | `grid.mp4` | the outputs: row 1 = planner reference, rows 2-9 = the 8 generated motions; columns = policy camera(s), then 2 novel orbit views; shorter motions hold their last frame |
+| `motions.gif` | (PickCube and StackCube 20000_00 only) the 9 motions of `grid.mp4` from one novel view as a looping 3 x 3 grid, for the top-level README (`scripts/gen4d_gif.py`) |
 | `paths.png` | gripper (solid) and cube (dashed) paths of every motion over the start image; white = reference |
 | `summary.json` | per motion: frames, duration, start/end errors vs the reference, render time, track visibility; APD |
 | `gen_report.json` | sampler: filter pass counts, chosen samples, jerk / penetration medians |
